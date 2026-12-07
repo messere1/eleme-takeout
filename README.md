@@ -26,7 +26,9 @@ eleme-takeout/
 
 - [前端说明](frontend/README.md)
 - [后端说明](backend/README.md)
-- [API 接口文档 V2](docs/api-contract-v2.md)（现行）
+- [中级实践 API 接口文档 V2.0](docs/api-v2.0.md)（设计评审稿）
+- [现有 API 接口清单](docs/api-baseline-c7b8484.md)（实现基线）
+- [综合实践 API 契约 V2](docs/api-contract-v2.md)（历史记录）
 - [API 接口文档 V1](docs/api-contract-v1.md)（历史版本，仅用于回归追踪）
 - [店铺推荐算法说明](docs/recommendation.md)
 - [第三阶段完整测试用例](docs/phase-3-complete-test-cases.md)
@@ -109,13 +111,13 @@ npm install && npm run dev                                             # → :51
 
 ## API 基本约定
 
-- 接口统一使用 `/api/v1` 前缀。
+- 现有接口使用 `/api/v1` 前缀。中级实践新增接口规划使用 `/api/v2`。
 - URI 以资源名词为主，正确使用 HTTP 方法和状态码。
 - 分页、过滤和排序通过 Query 参数传递。
 - 后端统一返回 `code`、`msg`、`data`。
 - 登录、取消订单等明确业务动作允许采用动作型子路径。
 
-现行契约见 [API 接口文档 V2](docs/api-contract-v2.md)，在 `docs/` 中维护。
+现有接口见 [API 接口清单](docs/api-baseline-c7b8484.md)，新增接口见 [V2.0 设计](docs/api-v2.0.md)。
 
 ## 需求依据
 
