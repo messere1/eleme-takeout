@@ -1,6 +1,6 @@
 # 轻量级外卖服务平台现有 API 接口清单
 
-基线为 `main@c7b8484`。路径均相对于 `/api/v1`，图片静态读取除外。V2.0 新增接口见 [中级实践接口文档](./api-v2.0.md)。旧版设计记录见 [历史 V2.0 契约](./api-contract-v2.md) 和 [V1.4 契约](./api-contract-v1.md)。联调以本基线的实际 Controller、请求对象和权限配置为准。
+实现基线为 `main@c7b8484`。除静态图片外，路径均相对于 `/api/v1`。新增接口见 [V2.0 接口设计](./api-v2.0.md)。
 
 ## 1. 公共约定
 
@@ -12,7 +12,23 @@
 
 分页对象 `Page<T>` 字段为 `items,page,size,total,totalPages`，页码默认 1，页大小默认 20、范围 1–100。时间点使用本地 ISO 日期时间，例如 `2026-12-07T12:30:00`。商品价格、订单金额和退款金额响应为 JSON number。价格及退款金额最多 8 位整数、2 位小数，必须为正数。
 
-常见失败包括 400 `VALIDATION_ERROR`、401 `AUTH_REQUIRED/AUTH_INVALID/AUTH_EXPIRED`、403 `FORBIDDEN`、404 `RESOURCE_NOT_FOUND`、409 `BUSINESS_CONFLICT`、500 `INTERNAL_ERROR`。错误体使用同一信封，`code` 为字符串，表单校验可读 `data.fieldErrors`，排障记录 `traceId`。
+失败体沿用同一结构，`code` 为字符串。业务异常的 `data` 为 null，Bean Validation 字段错误返回 `data.fieldErrors`。
+
+```json
+{"code":"VALIDATION_ERROR","msg":"请求参数校验失败","data":{"fieldErrors":{"phone":"手机号格式不正确"}},"traceId":"demo-error"}
+```
+
+| HTTP | code | 触发条件 |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | 字段校验、JSON 解析或参数类型转换失败 |
+| 401 | `AUTH_REQUIRED` / `AUTH_INVALID` / `AUTH_EXPIRED` | 受保护接口未认证、凭据或令牌无效、令牌过期 |
+| 403 | `FORBIDDEN` | 角色不符或业务归属校验拒绝 |
+| 404 | `RESOURCE_NOT_FOUND` | 资源不存在，或通过安全过滤后找不到路由或静态资源 |
+| 405 | `METHOD_NOT_ALLOWED` | 通过安全过滤后，路由不支持请求方法 |
+| 409 | `BUSINESS_CONFLICT` | 业务状态、库存或唯一性冲突。专用错误码见 §8 |
+| 500 | `INTERNAL_ERROR` | 未单独映射的异常 |
+
+基线未单独映射缺少必填 Query 参数、缺少 Multipart 文件字段和不支持的 Content-Type。进入全局异常兜底时返回 500 `INTERNAL_ERROR`，重构时应单独补测并明确是否调整为 4xx。
 
 ## 2. 认证与账户
 
@@ -29,7 +45,7 @@
 | `DELETE /merchants/me` | 商家 | — | null |
 | `POST /riders` | 公开 | `riderName,phone,password` | `id,riderName,phone,enabled` |
 
-顾客用用户名或手机号，商家用名称或手机号，骑手用名称或手机号，管理员用账号。注册密码为 8–64 位且同时包含字母和数字。账户手机号使用中国大陆 11 位手机号格式。顾客名 3–30 字符，骑手名 2–50 字符，商家名和经营范围均非空且最多 50 字符。资料昵称最多 30 字符，地址最多 255 字符。商家提供地址时为 5–255 字符。重名或手机号冲突返回 409。注销进行中的业务账户可能被拒绝，历史订单保留。
+顾客用用户名或手机号，商家用名称或手机号，骑手用名称或手机号，管理员用账号。注册密码为 8–64 位且同时包含字母和数字。账户手机号使用中国大陆 11 位手机号格式。顾客名 3–30 字符，骑手名 2–50 字符，商家名和经营范围均非空且最多 50 字符。资料昵称最多 30 字符，地址最多 255 字符。商家提供地址时为 5–255 字符。
 
 - User 包含 `id,username,phone,nickname,address,avatarUrl,enabled`。
 - Merchant 包含 `id,merchantName,phone,businessScope,shopId,shopStatus`。MerchantProfile 另含 `shopName,shopAddress,imageUrl,coverImageUrl`。
@@ -143,3 +159,78 @@ ProductWrite 包含 `name,categoryId,description?,price,stock`。名称非空且
 
 - AdminUser 为 `id,username,phone,nickname,enabled,createdAt`。AdminMerchant 为 `id,merchantName,phone,businessScope,enabled,createdAt`。两者 `phone` 均脱敏。AdminOrder 在 OrderSummary 及 `userId` 外含 `recipientPhoneMasked`，不含收货地址。
 - 图片仅支持真实 JPEG、PNG、WebP，单文件最大 5 MiB。取值为 `USER_AVATAR/SHOP_IMAGE/SHOP_COVER/PRODUCT_IMAGE`，顾客仅可上传本人头像，商家仅可操作本店店铺或商品，管理员可按目标权限操作。成功后返回 `/uploads/<文件名>`。错误类型、超限或归属不符时不更新目标图片。
+
+## 8. 接口失败响应
+
+下表补充 §1 公共错误。表内 400 对应 `VALIDATION_ERROR`，403 对应 `FORBIDDEN`，404 对应 `RESOURCE_NOT_FOUND`，409 对应 `BUSINESS_CONFLICT`，另列错误码时以该行标注为准。空列表、空页、尚未填写的购物车地址属于成功响应。
+
+### 8.1 账户和店铺
+
+| 接口 | 失败条件和结果 |
+| --- | --- |
+| `POST /auth/login` | 400：账号、密码为空或角色缺失、非法。401 `AUTH_INVALID`：账号不存在、密码错误或账号停用。不签发 Token |
+| `POST /users` | 400：用户名、手机号或密码不合规。409 `USER_ALREADY_EXISTS`：用户名或本角色手机号重复 |
+| `GET /users/me` | 404：用户记录不存在 |
+| `PATCH /users/me` | 400：昵称、手机号或地址不合规。404：用户不存在。409 `USER_ALREADY_EXISTS`：手机号被其他顾客占用 |
+| `DELETE /users/me` | 409：存在进行中订单。404：用户不存在或已注销。拒绝注销时不清理账户 |
+| `POST /merchants` | 400：商家名称、手机号、密码、经营范围或地址不合规。409 `MERCHANT_ALREADY_EXISTS`：名称或商家手机号重复 |
+| `GET /merchants/me` | 404：商家不存在。商家存在但无店铺时，店铺字段为空 |
+| `PATCH /merchants/me` | 400：范围、店名或地址不合规。404：商家或店铺不存在，资料更新回滚 |
+| `DELETE /merchants/me` | 404：商家不存在或已注销 |
+| `POST /riders` | 400：名称、手机号或密码不合规。409 `RIDER_ALREADY_EXISTS`：名称或骑手手机号重复 |
+| `GET /business-categories` | 适用公共错误 |
+| `GET /shops` | 400：页码、页大小或品类 ID 非法。正整数品类 ID 无匹配时返回空页 |
+| `GET /shops/search` | 400：关键词空白或分页非法。缺少 `keyword` 按 §1 兜底分支处理。参数校验失败不记录搜索偏好 |
+| `GET /recommendations/shops` | 400：`limit` 类型非法。整数越界按范围收敛 |
+| `GET /shops/{shopId}`、`GET /merchant/shop` | 404：对应店铺不存在 |
+| `PATCH /shops/{shopId}`、`PATCH /shops/{shopId}/status` | 400：店名、公告或状态不合规。403：非本店。404：店铺不存在 |
+| `PATCH /shops/{shopId}/business-hours` | 400：时间缺失、格式非法或起止相同。403：非本店。404：店铺不存在。拒绝时保持原营业时间 |
+| `GET /merchant/shop/business-categories` | 404：本店不存在 |
+| `PUT /merchant/shop/business-categories` | 400：列表为空、超过三项，或所选类别不存在、停用。404：本店不存在。失败保留原关联 |
+| `GET /shops/{shopId}/categories` | 适用公共错误。无分类或店铺 ID 无匹配时返回空数组 |
+| `POST /shops/{shopId}/categories`、`PATCH /categories/{categoryId}` | 400：名称或排序值不合规。403：非本店。404：店铺或待修改分类不存在。409：本店内名称或排序值重复 |
+| `DELETE /categories/{categoryId}` | 403：非本店。404：分类或店铺不存在。409：分类下仍有商品，保留分类 |
+
+### 8.2 商品、购物车和订单
+
+| 接口 | 失败条件和结果 |
+| --- | --- |
+| `GET /shops/{shopId}/products` | 400：ID 参数类型错误。缺少 `categoryId` 按 §1 兜底分支处理。查无商品返回空数组 |
+| `GET /categories/{categoryId}/products` | 400：分页不合规。404：商品分类不存在 |
+| `GET /products/{productId}` | 404：商品不存在、下架或已删除 |
+| `GET /merchant/products` | 404：商家尚无店铺 |
+| `POST /shops/{shopId}/products`、`PATCH /products/{productId}` | 400：名称、描述、价格、分类字段或库存非法。403：非本店。404：目标商品、店铺或分类不存在。409：分类不属于目标店铺 |
+| `PATCH /products/{productId}/stock`、`PATCH /products/{productId}/price`、`PATCH /products/{productId}/status` | 400：库存为负、价格超范围或状态非法。403：非本店。404：商品或店铺不存在 |
+| `DELETE /products/{productId}` | 403：非本店。404：商品或店铺不存在 |
+| `GET /cart`、`DELETE /cart` | 适用公共错误。本人购物车已为空时仍可清空成功 |
+| `POST /cart/items` | 400：商品 ID 缺失、数量缺失或非正。404：商品不存在。409：商品下架或累计数量超库存。失败不增加数量 |
+| `PATCH /cart/items/{itemId}` | 400：数量缺失或为负。404：本人条目不存在（访问他人条目同样返回 404），或修改为正数时目标商品不存在。409：商品下架或库存不足。失败不改数量 |
+| `DELETE /cart/items/{itemId}` | 404：本人条目不存在，包括请求删除他人条目 |
+| `GET /cart/delivery-info/{shopId}` | 400：店铺 ID 类型错误。尚无保存记录时返回 200、`data:null` |
+| `PATCH /cart/delivery-info` | 400：地址、姓名、店铺 ID 或电话不合规，电话规范化后须为 7–15 位数字。404：同时保存到个人资料时顾客不存在。失败时回滚收货信息写入 |
+| `POST /orders` | 400：收货字段校验失败。404：结算店铺不存在。409：购物车为空、所选店铺无商品、商品跨店、店铺不营业或不在营业时间、商品下架或库存不足。事务失败不锁定库存、不清购物车 |
+| `GET /orders`、`GET /merchant/orders` | 400：时间格式、时间顺序或分页非法。商家无所属店铺时返回 403 |
+| `GET /orders/{orderId}` | 404：订单不存在，或校验时找不到对应店铺。403：非订单顾客、非本店商家或非所属骑手 |
+| `POST /orders/{orderId}/pay` | 404：订单不存在。403：非本人。409：未支付订单超时、状态不允许或竞争失败。已支付重放正常返回 |
+| `POST /orders/{orderId}/cancel` | 404：订单不存在。403：非本人。409：已支付或状态不可取消。重复取消返回 409 `ORDER_ALREADY_CANCELLED`，不重复回补库存 |
+| `POST /orders/{orderId}/accept` | 404：订单不存在。403：非本店或商家无店铺。409：未支付、状态不可接单或并发状态更新失败 |
+| `POST /orders/{orderId}/confirm` | 404：订单不存在。403：非本人。409：未送达、已确认或状态更新失败 |
+
+### 8.3 骑手、退款、管理与图片
+
+| 接口 | 失败条件和结果 |
+| --- | --- |
+| `GET /rider/orders/available`、`GET /rider/orders` | 适用公共错误。无可接或无本人配送任务时返回空数组 |
+| `POST /rider/orders/{id}/claim` | 409：订单未支付、已被领取、状态不允许或目标未匹配到可认领记录。并发失败方不会获得订单 |
+| `POST /rider/orders/{id}/deliver` | 409：不属于当前骑手、状态不允许或目标未匹配到可送达记录。订单状态不变 |
+| `POST /orders/{orderId}/refunds` | 400：金额、原因或凭证非法。404：订单不存在。403：非本人。409：未支付或申请额超过剩余可退金额。不创建退款记录 |
+| `GET /refunds`、`GET /merchant/refunds` | 适用公共错误。无记录返回空数组 |
+| `GET /admin/refunds` | 400：分页非法或偏移超范围 |
+| `PATCH /merchant/refunds/{id}` | 400：决策非法。404：退款不存在。409：读取时已处理。403：按商家归属及待审状态进行条件更新时未匹配（他店退款或并发审批） |
+| `PATCH /admin/refunds/{id}` | 400：决策非法。404：退款不存在。409：已处理或并发条件更新失败 |
+| `GET /admin/users`、`GET /admin/merchants`、`GET /admin/products` | 400：分页非法或偏移超范围 |
+| `GET /admin/orders` | 400：时间格式、起止顺序、状态或分页非法 |
+| `PATCH /admin/users/{id}/status`、`PATCH /admin/merchants/{id}/status`、`PATCH /admin/products/{id}/status`、`PATCH /admin/orders/{id}/status` | 400：枚举不适用于当前资源。404：目标不存在。未更新时不记录成功审计 |
+| `PATCH /admin/administrators/{id}/status` | 400：状态非法。404：管理员不存在。409：试图禁用最后一个可用管理员 |
+| `POST /images` | 400：目标类型、目标 ID、空文件、文件头或大小不合规。403：无目标资源操作权限。404：目标不存在。500 `UPLOAD_FAILED`：保存或写入图片地址失败。缺少文件字段按 §1 兜底分支处理 |
+| `GET /uploads/{filename}` | 404：图片不存在。失败返回错误响应，成功返回图片二进制 |

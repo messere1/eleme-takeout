@@ -6,18 +6,17 @@
 | 课程依据 | 《26271-软件工程中级实践-任务书》第二部分第 1–4 项，第 1–5 页 |
 | 实现基线 | `main@c7b8484`，见 [现有 API 接口清单](./api-baseline-c7b8484.md) |
 | 接口版本 | 现有接口保留 `/api/v1`。新增和改变资金语义的接口使用 `/api/v2` |
-| 适用对象 | 前端、后端、测试和课程验收人员 |
 
 ## 1. 范围与状态
 
 | 任务书 | 对应设计 | 当前状态 |
 | --- | --- | --- |
-| 二.1 代码重构 | 以现有 HTTP 契约做回归，保持未变更接口的路径、权限、字段和结果语义 | 重构以回归验证为准 |
+| 二.1 代码重构 | 回归现有接口的路径、权限、字段和业务结果 | 见现有接口清单 |
 | 二.2 虚拟钱包 | 余额、交易、充值提现、规则、冻结解冻、VIP 透支和利息 | §3–4 为待实现契约 |
 | 二.3 积分管理 | 积分账户、有效期批次、可配置规则、订单抵扣、商城兑换及异步发放 | §4–5 为待实现契约 |
 | 二.4 API 监控告警 | 按接口统计 TPS、配置阈值、查询告警及独立浏览器看板 | §6 为待实现契约 |
 
-文中比例、限额、接口路径、状态名及结算时点属于项目设计。任务书中的“满 1000 赠 100”和“提现收 10%”作为配置示例。充值提现默认采用课程模拟通道。若接入真实通道，需要另行评审回调签名、渠道对账和失败补偿。
+充值、提现使用模拟通道。奖励、手续费和授信参数由管理员配置。
 
 ## 2. 公共协议
 
@@ -37,17 +36,21 @@
 
 | HTTP | code | 使用场景 |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | 语法、必填字段、枚举、分页或必需请求头不合法 |
+| 400 | `VALIDATION_ERROR` | JSON、路径参数、必填字段、枚举、范围、分页或必需请求头不合法 |
 | 401 | `AUTH_REQUIRED` / `AUTH_INVALID` / `AUTH_EXPIRED` | 缺失或无效身份 |
 | 403 | `FORBIDDEN` | 角色或资源归属不符 |
 | 404 | `RESOURCE_NOT_FOUND` | 资源不存在 |
+| 405 | `METHOD_NOT_ALLOWED` | 路径存在但 HTTP 方法不支持 |
 | 409 | `BUSINESS_CONFLICT` | 订单、商品、提现或退款状态不允许此操作 |
 | 409 | `IDEMPOTENCY_CONFLICT` / `REQUEST_IN_PROGRESS` | 同键不同内容或首笔仍在处理 |
 | 409 | `INSUFFICIENT_FUNDS` / `WALLET_RESTRICTED` | 余额或额度不足、账户受限 |
 | 409 | `INSUFFICIENT_POINTS` / `QUOTE_EXPIRED` / `VERSION_CONFLICT` | 积分不足、结算报价失效、配置版本冲突 |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求体媒体类型不受支持 |
 | 500 / 503 | `INTERNAL_ERROR` / `SERVICE_UNAVAILABLE` | 未知异常或依赖暂不可用。交付结果未知时用原幂等键查询或重试 |
 
-失败返回非空 `traceId`。字段错误可放在 `data.fieldErrors`。响应、日志和指标标签都应避免暴露密码、令牌、完整联系方式、地址和底层异常细节。
+业务 API 失败均按上例返回非空 `traceId`，`data` 默认为 null。字段校验失败时，`data` 可返回 `{"fieldErrors":{"amount":"金额最多保留两位小数"}}`。响应、日志和指标标签应避免暴露凭据、联系方式、地址或底层异常。
+
+各模块失败表沿用本节公共错误。同一请求的 401、角色不符的 403、请求格式错误和 5xx 在本节统一定义。业务拒绝不提交本次写入。收到 500、503 或网络超时后，写入结果可能未知。标记 **K** 的请求使用原键重试，版本更新先读取当前版本再决定是否重试。
 
 ## 3. 虚拟钱包
 
@@ -90,6 +93,23 @@
 4. VIP 仅可在订单付款时使用剩余授信，禁止以授信转出或提现。每笔透支记录剩余本金、宽限期、到期时点和合同利率快照。宽限期内免息，逾期按每日未还本金计单利，按 UTC 自然日结算，首个计息日为到期后的下一自然日，每笔债务每天最多计提一次。管理员降低额度不得低于已用额度，冻结新授信不免除存量债务。允许额度 0，宽限期 1–365 天，日利率范围 0–1000 基点作为接口校验上限，实际产品政策由组内评审确定。
 5. 领域对象 `VirtualWallet` 持有余额、冻结、授信等不变量。应用服务负责事务与跨域编排，Repository 持久化，Controller 暴露 HTTP DTO。架构实现细节另在系统设计报告展开。
 
+### 3.4 失败响应
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `GET /wallets/me` | 404 `RESOURCE_NOT_FOUND`：账户尚无钱包记录 | 查询无写入。已开户、零余额返回 200 |
+| `GET /wallets/me/transactions` | 400 `VALIDATION_ERROR`：交易类型、时间区间、分页无效。404 `RESOURCE_NOT_FOUND`：本人钱包不存在 | 无匹配流水返回空页 |
+| `GET /wallets/me/transactions/{transactionId}` | 404 `RESOURCE_NOT_FOUND`：流水不存在。403 `FORBIDDEN`：本人不是交易任一方 | 不返回该流水 |
+| `POST /wallets/me/recharges` | 400 `VALIDATION_ERROR`：金额或通道不合法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `WALLET_RESTRICTED`：钱包受限。503 `SERVICE_UNAVAILABLE`：通道或有效配置不可用 | 未完成时不增加本金或奖励。未达到奖励门槛时正常充值，奖励为 0 |
+| `POST /wallets/me/withdrawals` | 400 `VALIDATION_ERROR`：金额或通道不合法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `WALLET_RESTRICTED`：账户受限。409 `INSUFFICIENT_FUNDS`：可提现本金不足。409 `BUSINESS_CONFLICT`：扣除费用和奖励后净额不为正。503 `SERVICE_UNAVAILABLE`：受理前通道或配置不可用 | 拒绝受理时不冻结。已受理后通道明确失败，详情返回 200、`status=FAILED`，本金和奖励恢复一次并记录冲正 |
+| `GET /wallets/me/withdrawals/{withdrawalId}` | 404 `RESOURCE_NOT_FOUND`：提现不存在。403 `FORBIDDEN`：非本人提现 | 不返回该提现 |
+| `POST /wallets/me/transfers` | 400 `VALIDATION_ERROR`：金额、目标标识不合法或向本人转账。404 `RESOURCE_NOT_FOUND`：任一钱包不存在。409 `WALLET_RESTRICTED`：出账或收账钱包受限。409 `INSUFFICIENT_FUNDS`：可转本金不足 | 本金、对方余额、流水均无变更 |
+| `POST /wallets/me/repayments` | 400 `VALIDATION_ERROR`：金额非法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `BUSINESS_CONFLICT`：无债务或金额超过应还额。409 `INSUFFICIENT_FUNDS`：可用于还款的本金不足 | 不扣款，不减少利息或本金 |
+| `GET /admin/wallet-rules` | 400 `VALIDATION_ERROR`：分页非法 | 无匹配规则返回空页 |
+| `POST /admin/wallet-rules` | 400 `VALIDATION_ERROR`：门槛、奖励、费率或生效时间无效。409 `BUSINESS_CONFLICT`：生效时间重复 | 不创建版本，现有规则继续生效 |
+| `PATCH /admin/wallets/{walletId}/credit-policy` | 400 `VALIDATION_ERROR`：额度、利率、天数或版本参数非法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `VERSION_CONFLICT`：版本过期。409 `BUSINESS_CONFLICT`：额度低于已用额度 | 授信配置及存量债务无变更 |
+| `PATCH /admin/wallets/{walletId}/status` | 400 `VALIDATION_ERROR`：状态、原因或版本参数非法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `VERSION_CONFLICT`：版本过期 | 状态和成功审计记录均不更新 |
+
 ## 4. 订单结算、确认与退款
 
 下列 V2 接口复用 V1 订单 ID。启用钱包模式后，新建订单在服务端标记为钱包结算，创建响应向前端增加 `settlementMode=WALLET`。存量订单按原支付方式继续处理，缺省标识视为 `LEGACY`。只有钱包订单使用本节资金流程。
@@ -130,7 +150,19 @@ Content-Type: application/json
 - 确认收货要求订单为 `DELIVERED`，并在同一事务中完成订单、释放该笔订单剩余冻结款、写入积分发放事件。退款审批与结算使用同一资金锁。已批准的退款不得再进入解冻金额。
 - 订单完成前退款从订单冻结款扣回，完成后从商家可用本金扣回。资金不足返回 409 并保持待处理，管理员可依据对账结果重试。原支付中的本金返回可用本金，奖励返回奖励余额，授信部分优先冲还对应未偿本金，已归还部分回本金。部分退款按原支付构成比例回退，末笔补齐尾差。
 - 积分按累计已退实付金额比例退回，末笔全额退款补齐。沿用抵扣时原批次有效期，审批时已过期的部分不恢复可用。对订单奖励按同一比例撤销。已花掉的奖励记为待冲抵积分，后续获得时优先冲抵。
-- 服务端根据支付来源隔离 V1/V2 流程。V1 的旧支付入口须在 V2 钱包启用后禁止为钱包订单绕过扣款。旧确认、退款审批和管理员直接改状态接口对 V2 订单应拒绝绕过账务的写入。关联钱包仍有余额、冻结、负债或待处理交易时，注销返回 409。普通商品、购物车和配送读取仍使用原接口。
+- 钱包订单调用 V1 支付、确认、退款申请、退款审批或管理员直接改状态时返回 409 `BUSINESS_CONFLICT`，保持原账务和订单状态。存量订单调用 V2 结算流程也返回 409。关联钱包仍有余额、冻结、负债或待处理交易时，注销返回 409 `BUSINESS_CONFLICT`，保留账户。
+
+### 4.1 失败响应
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `POST /orders/{orderId}/checkout-quotes` | 400 `VALIDATION_ERROR`：积分为负、超抵扣上限或换算为零（请求使用正积分时）。403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：订单已支付、已超支付期限、已取消或为旧结算模式。409 `INSUFFICIENT_POINTS`：可用积分不足。503 `SERVICE_UNAVAILABLE`：请求抵扣时找不到有效规则 | 不生成报价，不扣款、不锁积分 |
+| `POST /orders/{orderId}/payments` | 400 `VALIDATION_ERROR`：支付方式或报价标识非法。403 `FORBIDDEN`：非本人订单。404 `RESOURCE_NOT_FOUND`：订单、报价或钱包不存在。409 `QUOTE_EXPIRED`：报价过期或与此订单不匹配。409 `BUSINESS_CONFLICT`：订单不可支付、已由不同请求支付或支付与取消竞争失败。409 `WALLET_RESTRICTED`：任一钱包受限。409 `INSUFFICIENT_POINTS`：积分因到期或并发消费不足。409 `INSUFFICIENT_FUNDS`：余额与可用授信不足 | 订单、资金、冻结款和积分均不发生部分更新 |
+| `POST /orders/{orderId}/confirm` | 403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：尚未送达、已经确认或结算模式不符。500 `INTERNAL_ERROR`：结算记录缺失或冻结账不平 | 不完成订单、不解冻、不发放积分。原键重放已成功确认结果 |
+| `POST /orders/{orderId}/refunds` | 400 `VALIDATION_ERROR`：金额、原因或凭证不合规。403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：未支付、结算模式不符，或待审与已批准金额之和加本次超过实付 | 不生成退款单，不发生资金或积分变更 |
+| `GET /refunds`、`GET /merchant/refunds`、`GET /admin/refunds` | 400 `VALIDATION_ERROR`：订单编号、状态或分页非法 | 有效筛选无结果时返回空页，仅在授权范围内筛选 |
+| `GET /refunds/{refundId}` | 404 `RESOURCE_NOT_FOUND`：退款不存在。403 `FORBIDDEN`：既非本人、本店，也非管理员 | 不返回退款明细 |
+| `PATCH /merchant/refunds/{refundId}`、`PATCH /admin/refunds/{refundId}` | 400 `VALIDATION_ERROR`：决策非法。404 `RESOURCE_NOT_FOUND`：退款不存在。商家处理他店退款返回 403 `FORBIDDEN`。409 `BUSINESS_CONFLICT`：已处理或并发审批失败。409 `INSUFFICIENT_FUNDS`：商家可用于退款的资金不足。500 `INTERNAL_ERROR`：账务记录缺失或不平 | 失败不产生资金或积分流水。资金不足时保持待审。驳回成功时状态为 `REJECTED`，金额及积分均不变 |
 
 ## 5. 积分管理
 
@@ -165,6 +197,22 @@ Content-Type: application/json
 - 扣减时按 `expiresAt ASC,id ASC` 优先使用最早到期批次。在提交事务内复核批次有效期和余量。批次到期即失去可用性，定时任务补登记过期流水。商城库存及积分须同时变更，库存不足、下架或积分不足时均无部分扣减。
 - 积分模块集中维护规则和账本。业务异步事件字段为 `eventId,eventType,businessId,userId,occurredAt,eligiblePaidAmount`，金额仅订单完成事件适用。以事件 ID 和业务来源组合去重。事件入库与订单提交同事务，消费失败可重试，重复投递无二次到账。规则按业务发生时间匹配，`expiresAt` 依规则有效期和发生时点生成。退款先于发放事件到达时，按已核准退款后的应发净额结算。内部事件不开放给浏览器。
 
+### 5.3 失败响应
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `GET /points/me` | 适用公共错误 | 从未获得积分时返回 200，数量为 0，`nextExpiryAt=null` |
+| `GET /points/me/entries` | 400 `VALIDATION_ERROR`：流水类型、时间区间或分页非法 | 无流水返回空页 |
+| `GET /points/me/lots`、`GET /points/mall/items`、`GET /points/mall/redemptions` | 400 `VALIDATION_ERROR`：分页非法 | 无匹配项返回空页 |
+| `POST /points/mall/redemptions` | 400 `VALIDATION_ERROR`：商品 ID、数量或总积分计算超范围。404 `RESOURCE_NOT_FOUND`：商品不存在。409 `BUSINESS_CONFLICT`：商品已下架或库存不足。409 `INSUFFICIENT_POINTS`：有效积分不足 | 不扣库存、不扣积分、不生成兑换记录 |
+| `GET /admin/point-rules` | 400 `VALIDATION_ERROR`：规则类型、渠道、组合或分页非法 | 无匹配规则返回空页 |
+| `POST /admin/point-rules` | 400 `VALIDATION_ERROR`：类型与渠道不匹配、起止范围非法、缺配置或比例及有效期超限 | 不创建规则 |
+| `PATCH /admin/point-rules/{ruleId}` | 400 `VALIDATION_ERROR`：开关或版本参数非法。404 `RESOURCE_NOT_FOUND`：规则不存在。409 `VERSION_CONFLICT`：版本过期 | 规则版本及当前生效状态不变 |
+| `POST /admin/points/mall/items` | 400 `VALIDATION_ERROR`：名称、单价、库存或开关非法 | 不创建商品 |
+| `PATCH /admin/points/mall/items/{itemId}` | 400 `VALIDATION_ERROR`：名称、单价、库存、开关或版本参数非法。404 `RESOURCE_NOT_FOUND`：商品不存在。409 `VERSION_CONFLICT`：版本过期 | 商品和库存不变 |
+
+发放事件重复时确认已处理，不新增流水。没有适用奖励规则时记为无需发放，可正常结束消费。持久化失败时回滚并重试。事件格式错误或重试耗尽时记录失败和业务编号，待人工核查，不写入部分积分。
+
 ## 6. API 监控告警
 
 ### 6.1 统计与展示
@@ -191,6 +239,17 @@ Content-Type: application/json
 
 查询最多覆盖 24 小时，按桶时间倒序，同桶按方法与路由排序。邮件收件配置由部署维护。邮件未配置时拒绝启用该通道，通道投递失败记录状态并重试，不影响业务接口结果。统计指标判断和通知发送分别预留扩展点，新增告警条件或通知方式时沿用规则与事件模型。
 
+### 6.3 失败响应
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `GET /admin/api-metrics` | 400 `VALIDATION_ERROR`：时间倒置、跨度超过 24 小时、桶大小、路由、方法或分页非法。503 `SERVICE_UNAVAILABLE`：统计存储不可用 | 正常无流量的窗口补零。不可用时不以 0 TPS 代替 |
+| `GET /admin/api-alert-rules` | 400 `VALIDATION_ERROR`：分页非法 | 无规则返回空页 |
+| `POST /admin/api-alert-rules` | 400 `VALIDATION_ERROR`：路由、指标、阈值、冷却、通道或开关非法，或启用了未配置的邮件通道。409 `BUSINESS_CONFLICT`：相同方法、路由和指标已有启用规则 | 不创建规则 |
+| `PATCH /admin/api-alert-rules/{ruleId}` | 400 `VALIDATION_ERROR`：配置无效或启用未配置的邮件通道。404 `RESOURCE_NOT_FOUND`：规则不存在。409 `VERSION_CONFLICT`：版本过期。409 `BUSINESS_CONFLICT`：与其他启用规则冲突 | 不替换规则，不重置原规则冷却 |
+| `GET /admin/api-alert-events` | 400 `VALIDATION_ERROR`：规则 ID、时间区间或分页非法。503 `SERVICE_UNAVAILABLE`：事件存储不可用 | 未匹配返回空页 |
+| `GET /apistat`（端口 8888） | 405：方法不支持。503：采样数据源不可用 | 使用 HTML 提示。邮件发送失败只更新对应通道为 `FAILED`，原告警仍可查询 |
+
 ## 7. 联调与验收
 
 | 场景 | 预期结果 |
@@ -202,5 +261,3 @@ Content-Type: application/json
 | 积分 | 多渠道规则、批次到期、最早到期优先、重复和乱序事件、退款撤销和兑换并发库存可复核 |
 | 监控 | 同一路由不同 ID 聚合。阈值相等不告警，超限触发，冷却生效，邮件失败时业务响应正常 |
 | 权限与审计 | 跨账户查询、跨商户审批和越权改规则被拒绝，管理写入有版本检查和审计记录 |
-
-评审时优先确认模拟资金边界、提现扣回口径、VIP 利息参数、退款积分政策和钱包模式迁移。实现完成后以真实接口响应、资金流水核对及联调记录作为验收证据。
