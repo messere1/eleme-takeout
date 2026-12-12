@@ -12,6 +12,12 @@ export default defineConfig({
   // 联调代理：后端 8080 未配置 CORS，前端 dev 请求统一走本代理转发。
   server: {
     proxy: {
+      // V2 扩展接口由本地 mock 提供（npm run mock），后端尚未实现这些路径。
+      // 必须放在 '/api' 之前，代理按前缀顺序匹配。
+      '/api/v2': {
+        target: 'http://localhost:8090',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,

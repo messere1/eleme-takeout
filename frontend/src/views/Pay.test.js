@@ -5,6 +5,12 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/order', () => ({ getOrder: vi.fn(), payOrder: vi.fn() }))
+vi.mock('@/api/v2/coupons', () => ({
+  listCoupons: vi.fn(() => Promise.resolve({ items: [] })),
+  useCoupon: vi.fn(() => Promise.resolve({})),
+  pickUsable: (list) => list || [],
+  discountOf: () => 0,
+}))
 
 import { getOrder, payOrder } from '@/api/order'
 import { mountView } from '@/test/mountView'

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "mock": "node mock/v2.mjs",
     "build": "vite build",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",

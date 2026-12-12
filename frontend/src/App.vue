@@ -2,15 +2,31 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { session } from '@/utils/session'
+import { getUnreadCount } from '@/api/v2/chat'
 
 const router = useRouter()
 const logged = ref(false)
 const role = ref('')
+const unread = ref(0)
+let unreadTimer = null
 
 function refresh() {
   const auth = session.load()
   logged.value = Boolean(auth)
   role.value = auth?.role || ''
+}
+
+async function refreshUnread() {
+  if (!logged.value) {
+    unread.value = 0
+    return
+  }
+  try {
+    const data = await getUnreadCount(role.value)
+    unread.value = Number(data?.total) || 0
+  } catch {
+    unread.value = 0
+  }
 }
 
 function logout() {
@@ -20,9 +36,19 @@ function logout() {
 
 onMounted(() => {
   refresh()
-  window.addEventListener('auth-change', refresh)
+  refreshUnread()
+  unreadTimer = setInterval(refreshUnread, 15000)
+  window.addEventListener('auth-change', onAuthChange)
 })
-onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
+onBeforeUnmount(() => {
+  if (unreadTimer) clearInterval(unreadTimer)
+  window.removeEventListener('auth-change', onAuthChange)
+})
+
+function onAuthChange() {
+  refresh()
+  refreshUnread()
+}
 </script>
 
 <template>
@@ -47,14 +73,17 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
     <RouterLink to="/merchant" class="tab"><span class="ico">🏪</span><span>店铺</span></RouterLink>
     <RouterLink to="/merchant/products" class="tab"><span class="ico">🍽️</span><span>商品管理</span></RouterLink>
     <RouterLink to="/merchant/orders" class="tab"><span class="ico">📋</span><span>订单管理</span></RouterLink>
+    <RouterLink to="/merchant/refunds" class="tab" data-testid="tab-merchant-refunds"><span class="ico">↩️</span><span>退款</span></RouterLink>
+    <RouterLink to="/merchant/messages" class="tab" data-testid="tab-merchant-messages"><span class="ico">💬</span><span>消息</span><i v-if="unread" class="dot-badge">{{ unread > 99 ? '99+' : unread }}</i></RouterLink>
     <RouterLink to="/merchant/profile" class="tab"><span class="ico">👤</span><span>我的</span></RouterLink>
   </nav>
   <nav v-else-if="role === 'ADMIN'" class="tabbar single"><RouterLink to="/admin" class="tab"><span class="ico">🛡️</span><span>系统管理</span></RouterLink></nav>
-  <nav v-else-if="role === 'RIDER'" class="tabbar single"><RouterLink to="/rider" class="tab"><span class="ico">🛵</span><span>配送台</span></RouterLink></nav>
+  <nav v-else-if="role === 'RIDER'" class="tabbar duo"><RouterLink to="/rider" class="tab"><span class="ico">🛵</span><span>配送台</span></RouterLink><RouterLink to="/rider/messages" class="tab" data-testid="tab-rider-messages"><span class="ico">💬</span><span>消息</span><i v-if="unread" class="dot-badge">{{ unread > 99 ? '99+' : unread }}</i></RouterLink></nav>
   <nav v-else class="tabbar">
     <RouterLink to="/" class="tab"><span class="ico">🏠</span><span>首页</span></RouterLink>
     <RouterLink to="/cart" class="tab"><span class="ico">🛒</span><span>购物车</span></RouterLink>
     <RouterLink to="/orders" class="tab"><span class="ico">📋</span><span>订单</span></RouterLink>
+    <RouterLink to="/messages" class="tab" data-testid="tab-messages"><span class="ico">💬</span><span>消息</span><i v-if="unread" class="dot-badge">{{ unread > 99 ? '99+' : unread }}</i></RouterLink>
     <RouterLink to="/profile" class="tab"><span class="ico">👤</span><span>我的</span></RouterLink>
   </nav>
 </template>
@@ -130,11 +159,29 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   background: #fff;
   border-top: 1px solid #f0f0f0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   z-index: 20;
   padding-bottom: env(safe-area-inset-bottom);
 }
+.tabbar.merchant { grid-template-columns: repeat(6, 1fr); }
 .tabbar.single { grid-template-columns: 1fr; }
+.tabbar.duo { grid-template-columns: repeat(2, 1fr); }
+.tab { position: relative; }
+.dot-badge {
+  position: absolute;
+  top: 0.15rem;
+  right: calc(50% - 1.35rem);
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 0.6rem;
+  font-style: normal;
+  display: grid;
+  place-items: center;
+}
 .tab {
   display: flex;
   flex-direction: column;

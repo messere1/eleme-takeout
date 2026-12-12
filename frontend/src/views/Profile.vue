@@ -54,6 +54,7 @@ onMounted(load)
 
 <template>
   <section class="profile-page">
+    <RouterLink to="/profile" class="back-link" data-testid="profile-back">← 返回我的</RouterLink>
     <h2>个人资料</h2>
     <p v-if="username" class="account-line">账号：{{ username }}</p>
 
@@ -134,10 +135,36 @@ onMounted(load)
 .profile-page h2 {
   margin: 0;
 }
+.back-link {
+  color: #888;
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+.back-link:hover {
+  color: var(--brand, #f60);
+}
 .account-line {
   margin: 0;
   color: #999;
   font-size: 0.85rem;
+}
+.v2-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.v2-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 12px;
+  padding: 0.7rem 0.4rem;
+  background: #fff6f2;
+  color: #ff5a1f;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 .field {
   display: flex;
