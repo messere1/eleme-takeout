@@ -24,6 +24,11 @@ export default defineConfig({
   // 联调代理：后端 8080 未配置 CORS，前端 dev 请求统一走本代理转发。
   server: {
     proxy: {
+      // 本地开发将 V2 路由优先转给 mock。只读预览统一使用远端代理策略。
+      ...(!previewTarget && { '/api/v2': {
+        target: 'http://localhost:8090',
+        changeOrigin: true,
+      } }),
       '/api': backendProxy(),
       // 上传后的图片由后端在 /uploads/** 提供；不代理会被 dev server 当成路由回退成 index.html。
       '/uploads': backendProxy(),

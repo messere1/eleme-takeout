@@ -1,5 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { describeError } from '@/api/v2/client'
+import { getShopReviews } from '@/api/v2/reviews'
 import { useRoute, useRouter } from 'vue-router'
 import { demoShopPhoto, demoDishPhoto } from '@/utils/foodPhotos'
 import { getShop, listCategories, listProducts } from '@/api/shop'
@@ -14,6 +16,19 @@ const router = useRouter()
 const shopId = Number(route.params.id)
 
 const shop = ref(null)
+const reviewSummary = ref(null)
+const reviewPreview = ref([])
+const reviewError = ref('')
+
+async function loadReviews() {
+  try {
+    const data = await getShopReviews(shopId, { page: 1, size: 3 })
+    reviewSummary.value = data?.summary || null
+    reviewPreview.value = data?.items || []
+  } catch (error) {
+    reviewError.value = describeError(error)
+  }
+}
 const categories = ref([])
 const products = ref([])
 const activeCategoryId = ref(null)
@@ -189,6 +204,7 @@ async function load() {
   if (categories.value.length) {
     await selectCategory(categories.value[0].id)
   }
+  loadReviews()
 }
 
 async function addProduct(product) {
@@ -313,7 +329,26 @@ onMounted(async () => {
     </template>
     <p v-else class="loading-tip">{{ loadError || '店铺加载中…' }}</p>
 
-    <!-- 点单页底部购物车 -->
+    <section v-if="reviewSummary" class="shop-reviews" data-testid="shop-reviews">
+      <header class="sr-head">
+        <h3>用户评价 <b>{{ reviewSummary.avgScore.toFixed(1) }}</b></h3>
+        <RouterLink :to="`/shops/${shopId}/reviews`" class="sr-all" data-testid="shop-reviews-all">
+          查看全部 {{ reviewSummary.total }} 条 ›
+        </RouterLink>
+      </header>
+      <p v-if="!reviewPreview.length" class="sr-empty">还没有评价，点完餐来写第一条吧。</p>
+      <article v-for="r in reviewPreview" :key="r.reviewId" class="sr-item">
+        <div class="sr-row">
+          <span class="sr-user">{{ r.anonymous ? '匿名用户' : r.userName }}</span>
+          <span class="sr-stars">{{ '★'.repeat(r.score) }}</span>
+        </div>
+        <p class="sr-content">{{ r.content }}</p>
+        <div v-if="r.images?.length" class="sr-images">
+          <img v-for="(url, i) in r.images" :key="url" :src="url" :alt="`评价图片${i + 1}`" />
+        </div>
+        <p v-if="r.reply" class="sr-reply">商家回复：{{ r.reply.content }}</p>
+      </article>
+    </section>
     <button v-if="isCustomer && shopCartItems.length" type="button" data-testid="shop-cart-bar" class="shop-cart-bar" :aria-expanded="sheetOpen" aria-controls="shop-cart-sheet" @click="openSheet">
       <span class="cart-summary">🛒 共 {{ cartCount() }} 件</span>
       <strong>合计 ¥{{ fmt(shopCartTotal) }}</strong>
@@ -615,6 +650,80 @@ onMounted(async () => {
 }
 
 /* 点单页底部购物车条 + 上滑卷轴 */
+.shop-reviews {
+  margin-top: 1.4rem;
+  background: #fff;
+  border-radius: 16px;
+  padding: 1rem 1.2rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+.sr-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+.sr-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.sr-head b {
+  color: #ff5a1f;
+  margin-left: 0.3rem;
+}
+.sr-all {
+  color: #ff6a00;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+.sr-item {
+  padding: 0.6rem 0;
+  border-top: 1px dashed #f2f2f2;
+}
+.sr-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+.sr-user {
+  color: #555;
+  font-weight: 600;
+}
+.sr-stars {
+  color: #ffb400;
+  letter-spacing: 0.05rem;
+}
+.sr-images {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.sr-images img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #f0f0f0;
+}
+.sr-content {
+  margin: 0.3rem 0 0;
+  color: #444;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.sr-reply {
+  margin: 0.35rem 0 0;
+  background: #fafafa;
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+  color: #777;
+  font-size: 0.78rem;
+}
+.sr-empty {
+  margin: 0;
+  color: #9a9a9a;
+  font-size: 0.82rem;
+}
 .shop-cart-bar {
   position: fixed;
   left: 50%;

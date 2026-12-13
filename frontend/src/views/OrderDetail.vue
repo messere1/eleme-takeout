@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
+import { getOrderReview } from '@/api/v2/reviews'
+import { openConversation } from '@/api/v2/chat'
 import { isPositiveMoney } from '@/utils/money'
 
 const route = useRoute()
@@ -15,6 +17,9 @@ const refundReason = ref('')
 const refundEvidence = ref('')
 const refundMessage = ref('')
 const refundSubmitting = ref(false)
+const review = ref(null)
+const contactError = ref('')
+const contacting = ref('')
 
 const EVIDENCE_MAX = 3
 const refundEvidenceUrls = computed(() =>
@@ -67,11 +72,40 @@ function foodBg(name) {
   return FOOD_BG[foodKey(name) % FOOD_BG.length]
 }
 
+async function contact(peerRole) {
+  if (!detail.value || contacting.value) return
+  contacting.value = peerRole
+  contactError.value = ''
+  try {
+    // 同一商家/骑手共用一个会话：这里只传「对端身份 + 当前订单」，
+    // 后端（mock）按 peer 去重，不会为每个订单新建对话。
+    const conv = await openConversation({
+      orderId: detail.value.id,
+      peerRole,
+      orderNo: detail.value.orderNo,
+      shopId: detail.value.shopId,
+      riderId: detail.value.riderId,
+      peerName: peerRole === 'RIDER' ? '骑手' : undefined,
+    })
+    router.push(`/messages/${conv.id}`)
+  } catch (error) {
+    contactError.value = error?.message || '无法联系对方，请稍后重试'
+  } finally {
+    contacting.value = ''
+  }
+}
+
 onMounted(async () => {
   try {
     detail.value = await getOrder(orderId)
   } catch {
     loadError.value = '未连接后端，无法加载订单详情（仅静态预览）'
+  }
+  // 评价属于 V2 扩展能力，后端未部署时静默降级，不影响订单详情主流程。
+  try {
+    review.value = await getOrderReview(orderId)
+  } catch {
+    review.value = null
   }
 })
 
@@ -122,6 +156,34 @@ async function submitRefund() {
         class="pay-done-tip"
       >已支付，等待商家接单</p>
       <p class="order-time">{{ fmtTime(detail.createdAt) }}</p>
+
+      <div class="order-actions">
+        <button
+          class="act"
+          :disabled="contacting === 'MERCHANT'"
+          data-testid="order-contact-merchant"
+          @click="contact('MERCHANT')"
+        >{{ contacting === 'MERCHANT' ? '打开中…' : '联系商家' }}</button>
+        <button
+          class="act"
+          :disabled="contacting === 'RIDER'"
+          data-testid="order-contact-rider"
+          @click="contact('RIDER')"
+        >{{ contacting === 'RIDER' ? '打开中…' : '联系骑手' }}</button>
+        <RouterLink
+          v-if="detail.status === 'COMPLETED' && !review"
+          :to="`/orders/${detail.id}/review`"
+          class="act primary"
+          data-testid="order-review-link"
+        >评价订单</RouterLink>
+        <RouterLink
+          v-else-if="review"
+          :to="`/orders/${detail.id}/review`"
+          class="act"
+          data-testid="order-review-view"
+        >已评价 {{ review.score }} 星 · 查看</RouterLink>
+      </div>
+      <p v-if="contactError" class="contact-error" data-testid="order-contact-error">{{ contactError }}</p>
 
       <div class="shop-banner">
         <img v-if="detail.shopImage" :src="detail.shopImage" class="shop-thumb" alt="商家图" />
@@ -210,6 +272,37 @@ async function submitRefund() {
   color: #666;
   cursor: pointer;
   padding: 0;
+}
+.order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.1rem;
+}
+.act {
+  border: 1px solid #ffe0d0;
+  background: #fff7f2;
+  color: #ff5a1f;
+  border-radius: 999px;
+  padding: 0.4rem 1rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+.act.primary {
+  background: var(--brand-gradient);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.act:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.contact-error {
+  margin: 0;
+  color: #c0392b;
+  font-size: 0.8rem;
 }
 .back-btn:hover {
   color: #ff6a00;

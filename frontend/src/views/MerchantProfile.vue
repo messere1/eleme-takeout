@@ -40,6 +40,10 @@ async function remove(){if(!window.confirm('确认注销商家账号？'))return
 <template>
   <section class="profile-page">
     <h2>商家信息</h2>
+    <nav class="manage-links">
+      <RouterLink to="/merchant/reviews" class="manage-link" data-testid="merchant-link-reviews">⭐ 评价管理</RouterLink>
+      <RouterLink to="/merchant/messages" class="manage-link" data-testid="merchant-link-messages">💬 消息中心</RouterLink>
+    </nav>
     <dl class="info-list">
       <div><dt>商家名称</dt><dd>{{ info.merchantName || '（未填写）' }}</dd></div>
       <div><dt>手机号</dt><dd>{{ info.merchantPhone || '（未填写）' }}</dd></div>
@@ -97,6 +101,24 @@ async function remove(){if(!window.confirm('确认注销商家账号？'))return
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
 }
 .profile-page h2 { margin: 0 0 1rem; }
+.manage-links {
+  display: flex;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  flex-wrap: wrap;
+}
+.manage-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  background: #fff6f2;
+  color: #ff5a1f;
+  border-radius: 999px;
+  padding: 0.42rem 1rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.manage-link:hover { background: #ffece1; }
 .info-list { margin: 0; }
 .info-list div {
   display: flex;

@@ -33,6 +33,12 @@ onMounted(refresh)
   <section class="admin">
     <h2>系统管理</h2>
     <p class="admin-tip">管理员独立工作区 · 写操作记录审计日志</p>
+    <nav class="v2-admin-nav">
+      <RouterLink to="/admin/wallet" data-testid="admin-nav-wallet">钱包规则</RouterLink>
+      <RouterLink to="/admin/points" data-testid="admin-nav-points">积分规则</RouterLink>
+      <RouterLink to="/admin/refunds" data-testid="admin-nav-refunds">退款审批</RouterLink>
+      <RouterLink to="/admin/monitor" data-testid="admin-nav-monitor">监控告警</RouterLink>
+    </nav>
     <nav class="tabs">
       <button v-for="item in [{k:'users',t:'用户'},{k:'merchants',t:'商家'},{k:'products',t:'商品'},{k:'orders',t:'订单'},{k:'refunds',t:'退款'}]" :key="item.k" class="tab" :class="{active:tab===item.k}" @click="tab=item.k;refresh()">{{item.t}}</button>
     </nav>
@@ -113,6 +119,16 @@ onMounted(refresh)
 }
 .admin h2 { margin: 0; }
 .admin-tip { color: #b0b0b0; font-size: 0.85rem; }
+.v2-admin-nav { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0 0.2rem; }
+.v2-admin-nav a {
+  text-decoration: none;
+  border: 1px solid #eee;
+  border-radius: 999px;
+  padding: 0.3rem 0.9rem;
+  color: #666;
+  font-size: 0.84rem;
+}
+.v2-admin-nav a:hover { border-color: #ff6a00; color: #ff6a00; }
 .tabs { display: flex; gap: 0.5rem; margin: 1rem 0; }
 .tab { border: 1px solid #eee; background: #fff; padding: 0.4rem 1.2rem; border-radius: 999px; cursor: pointer; }
 .tab.active { background: var(--brand-gradient); color: #fff; border-color: transparent; }
