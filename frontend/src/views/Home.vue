@@ -673,6 +673,7 @@ onUnmounted(() => {
   font-size: clamp(1.35rem, 2.8vw, 1.95rem);
   line-height: 1.18;
   margin: 0;
+  color: #ffffff;
   letter-spacing: -0.025em;
 }
 .hero-brand p {
