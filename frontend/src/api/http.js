@@ -4,7 +4,7 @@ import axios from 'axios'
 import { session } from '@/utils/session'
 
 export const http = axios.create({
-  baseURL: '/api/v1',
+  baseURL: `${import.meta.env.BASE_URL}api/v1`,
   timeout: 10000,
 })
 
@@ -38,6 +38,18 @@ async function handleUnauthorized() {
 // 登录/注册等公开请求不携带令牌（避免残留的过期 token 在公开接口上触发 401）。
 const PUBLIC_POST = { '/auth/login': 1, '/users': 1, '/merchants': 1 }
 
+const uploadFields = new Set(['url', 'imageUrl', 'avatarUrl', 'coverImageUrl', 'shopImage'])
+
+function resolveUploads(data) {
+  if (import.meta.env.BASE_URL === '/' || data === null || typeof data !== 'object') return data
+  if (Array.isArray(data)) return data.map(resolveUploads)
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [
+    key, uploadFields.has(key) && typeof value === 'string' && value.startsWith('/uploads/')
+      ? import.meta.env.BASE_URL + value.slice(1)
+      : resolveUploads(value),
+  ]))
+}
+
 http.interceptors.request.use((config) => {
   const auth = session.load()
   const url = (config.url || '').split('?')[0]
@@ -58,7 +70,7 @@ http.interceptors.response.use(
       return body
     }
     if (body.code === 0) {
-      return body.data
+      return resolveUploads(body.data)
     }
     throw new ApiError(body.msg || '请求失败', {
       code: body.code,

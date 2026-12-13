@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { listShops, searchShops } from '@/api/shop'
+import { demoShopPhoto } from '@/utils/foodPhotos'
 
 const router = useRouter()
 
@@ -113,7 +114,8 @@ onMounted(() => {
           class="result-card"
           @click="router.push({ path: `/shops/${shop.id}`, query: { from: 'search', q: keyword } })"
         >
-          <div class="result-thumb">🏪</div>
+          <img v-if="shop.imageUrl || demoShopPhoto(shop)" class="result-thumb" :src="shop.imageUrl || demoShopPhoto(shop)" alt="" loading="lazy" />
+          <div v-else class="result-thumb" aria-hidden="true">🏪</div>
           <div class="result-body">
             <strong>{{ shop.shopName }}</strong>
             <span class="result-notice">{{ shop.notice || '暂无公告' }}</span>
@@ -250,4 +252,7 @@ onMounted(() => {
   color: #999;
   padding: 2rem 0;
 }
+.result-thumb { object-fit: cover; }
+.result-card { border: 1px solid #eee3da; }
+.search-btn, .result-enter { color: #a83e21; }
 </style>

@@ -2,6 +2,18 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+const previewBackend = process.env.TAKEOUT_PREVIEW_BACKEND
+const previewTarget = previewBackend ? new URL(previewBackend) : null
+const backendProxy = () => previewTarget
+  ? {
+      target: previewTarget.origin,
+      changeOrigin: true,
+      rewrite: (path) => previewTarget.pathname.replace(/\/$/, '') + path,
+      // A visual preview can read shared demo data without writing to it.
+      bypass: (request) => ['GET', 'HEAD'].includes(request.method) ? undefined : false,
+    }
+  : { target: 'http://localhost:8080', changeOrigin: true }
+
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -12,15 +24,9 @@ export default defineConfig({
   // 联调代理：后端 8080 未配置 CORS，前端 dev 请求统一走本代理转发。
   server: {
     proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
+      '/api': backendProxy(),
       // 上传后的图片由后端在 /uploads/** 提供；不代理会被 dev server 当成路由回退成 index.html。
-      '/uploads': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
+      '/uploads': backendProxy(),
     },
   },
   test: {

@@ -29,17 +29,19 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   <header class="brand-bar">
     <div class="brand-inner">
       <RouterLink :to="role === 'MERCHANT' ? '/merchant' : role === 'ADMIN' ? '/admin' : role === 'RIDER' ? '/rider' : '/'" class="brand-title">
-        <span class="brand-logo">🍜</span>
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18a9 9 0 0 1-18 0ZM9 21h6M9 8c-2-2 2-2 0-4m6 4c-2-2 2-2 0-4"/></svg>
+        </span>
         <span class="brand-text">
           <h1>轻量级外卖服务平台</h1>
-          <span class="brand-slogan">附近好店 · 准时送达</span>
         </span>
       </RouterLink>
       <button v-if="logged" class="nav-link logout" @click="logout">退出</button>
+      <RouterLink v-else to="/login" class="nav-link logout">登录</RouterLink>
     </div>
   </header>
 
-  <main class="shell">
+  <main class="shell" :class="{ storefront: !role || role === 'CUSTOMER' }">
     <RouterView />
   </main>
 
@@ -64,11 +66,12 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--brand-gradient);
-  color: #2b1d00;
+  background: #fffaf5;
+  border-bottom: 1px solid #ebded4;
+  color: #38271f;
 }
 .brand-inner {
-  max-width: 48rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding: 0.7rem 1rem;
   display: flex;
@@ -84,12 +87,14 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   color: inherit;
 }
 .brand-logo {
-  font-size: 1.7rem;
-  line-height: 1;
-  background: rgba(255, 255, 255, 0.9);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.55rem;
+  height: 2.55rem;
+  color: #fff;
+  background: #a73b20;
   border-radius: 12px;
-  padding: 0.3rem 0.45rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 .brand-text {
   display: flex;
@@ -100,12 +105,8 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   font-size: 1.15rem;
   line-height: 1.2;
 }
-.brand-slogan {
-  font-size: 0.75rem;
-  opacity: 0.7;
-}
 .nav-link.logout {
-  border: none;
+  border: 1px solid #ecd4c7;
   background: rgba(255, 255, 255, 0.92);
   color: #b34700;
   font-weight: 600;
@@ -113,6 +114,8 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   border-radius: 999px;
   padding: 0.35rem 1rem;
   cursor: pointer;
+  text-decoration: none;
+  flex-shrink: 0;
 }
 .shell {
   max-width: 48rem;
@@ -120,13 +123,14 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   padding: 1rem 1rem calc(4.6rem);
   min-height: calc(100vh - 7rem);
 }
+.shell.storefront { max-width: 72rem; }
 .tabbar {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   bottom: 0;
   width: 100%;
-  max-width: 48rem;
+  max-width: 44rem;
   background: #fff;
   border-top: 1px solid #f0f0f0;
   display: grid;
@@ -141,7 +145,7 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   align-items: center;
   gap: 2px;
   padding: 0.5rem 0 0.55rem;
-  color: #999;
+  color: #665b54;
   text-decoration: none;
   font-size: 0.7rem;
 }
@@ -150,7 +154,7 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
   line-height: 1;
 }
 .tab.router-link-exact-active {
-  color: #ff5000;
+  color: #a83e21;
   font-weight: 600;
 }
 </style>

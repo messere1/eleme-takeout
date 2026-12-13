@@ -498,4 +498,9 @@ onMounted(() => {
     justify-content: flex-end;
   }
 }
+.cart-page { border: 1px solid #ecdfd5; box-shadow: none; }
+.cart-page h2 { letter-spacing: -.02em; margin-top: 0; }
+.cart-item { border: 1px solid #efe4db; border-radius: .85rem; }
+.cart-price, .cart-total { color: #a83e21; }
+.checkout-btn:not(:disabled) { background: #a73b20; color: white; }
 </style>

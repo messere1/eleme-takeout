@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { listRecommendedShops, listShops } from '@/api/shop'
 import { listBusinessCategories } from '@/api/merchant'
+import { categoryPhoto, demoShopPhoto, foodPhoto } from '@/utils/foodPhotos'
 
 const router = useRouter()
 
@@ -201,13 +202,12 @@ onUnmounted(() => {
 
 <template>
   <div class="flash-home" :style="shellStyle">
-    <!-- 顶部促销条 -->
     <section class="flash-hero">
+      <img class="hero-photo" :src="foodPhoto('hero')" alt="" fetchpriority="high" />
       <div class="hero-brand">
-        <span class="bolt">⚡</span>
         <div>
-          <h2>外卖闪购</h2>
-          <p>附近好店 · 天天低价</p>
+          <h2>今天吃什么？</h2>
+          <p>发现店铺，挑选想吃的菜。</p>
         </div>
       </div>
     </section>
@@ -221,14 +221,18 @@ onUnmounted(() => {
       @click="goSearch"
       @keyup.enter="goSearch"
     >
-      <span class="search-icon">🔍</span>
-      <span class="search-placeholder">搜索想吃的美食</span>
+      <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
+      <span class="search-placeholder">搜索店铺或菜品</span>
+      <span class="search-action" aria-hidden="true">搜索</span>
     </div>
 
-    <div ref="browseBlock" class="browse-block">
+    <div ref="browseBlock" class="browse-block" @scroll.passive="maybeLoadMore">
       <section class="channel" data-testid="home-channel" @wheel="onChannelWheel">
         <button v-for="item in categories" :key="item.id" class="channel-chip" :class="{ active: activeCategoryId === item.id }" :data-testid="`home-category-${item.id}`" @click="selectCategory(item.id)">
-          <span class="chip-emoji">{{ item.emoji }}</span>
+          <span class="chip-emoji" aria-hidden="true">
+            <img v-if="categoryPhoto(item.name)" :src="categoryPhoto(item.name)" alt="" loading="lazy" />
+            <template v-else>{{ item.emoji }}</template>
+          </span>
           <span>{{ item.displayName }}</span>
         </button>
       </section>
@@ -244,8 +248,8 @@ onUnmounted(() => {
             class="recommend-card"
           >
             <img
-              v-if="shop.imageUrl"
-              :src="shop.imageUrl"
+              v-if="shop.imageUrl || demoShopPhoto(shop)"
+              :src="shop.imageUrl || demoShopPhoto(shop)"
               class="recommend-thumb"
               alt="店铺照片"
               :data-testid="`home-recommend-image-${shop.id}`"
@@ -258,6 +262,7 @@ onUnmounted(() => {
       </section>
 
       <section class="shop-feed">
+        <h2 class="section-title">{{ categories.find(item => item.id === activeCategoryId)?.name || '全部店铺' }}</h2>
         <p v-if="feedError" data-testid="home-feed-note" class="feed-note">{{ feedError }}</p>
 
         <div class="shop-stream">
@@ -269,8 +274,8 @@ onUnmounted(() => {
             class="shop-card"
           >
             <img
-              v-if="shop.imageUrl"
-              :src="shop.imageUrl"
+              v-if="shop.imageUrl || demoShopPhoto(shop)"
+              :src="shop.imageUrl || demoShopPhoto(shop)"
               class="shop-thumb"
               alt="店铺照片"
               :data-testid="`home-shop-image-${shop.id}`"
@@ -285,10 +290,7 @@ onUnmounted(() => {
                 >{{ statusText(shop.status) }}</span>
               </div>
               <p class="shop-notice">{{ shop.notice }}</p>
-              <div class="shop-tags">
-                <span class="tag">外卖专送</span>
-                <span class="tag">满减优惠</span>
-              </div>
+              <p v-if="shop.shopAddress" class="shop-address">{{ shop.shopAddress }}</p>
             </div>
             <span class="enter">进店 ›</span>
           </RouterLink>
@@ -302,394 +304,45 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.flash-home {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-/* 顶部促销条 */
-.flash-hero {
-  background: linear-gradient(135deg, #ff5000 0%, #ff2f00 60%, #e82200 100%);
-  color: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.1rem 1.25rem;
-  box-shadow: 0 8px 22px rgba(255, 47, 0, 0.28);
-}
-.hero-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-.bolt {
-  font-size: 2rem;
-}
-.hero-brand h2 {
-  margin: 0;
-  font-size: 1.45rem;
-  font-weight: 800;
-  letter-spacing: 1px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
-}
-.hero-brand p {
-  margin: 0.1rem 0 0;
-  font-size: 0.8rem;
-  opacity: 0.9;
-}
-
-/* 搜索框 */
-.search-box {
-  position: sticky;
-  top: var(--brand-h, 3.6rem); /* 吸在品牌栏下方（动态高度） */
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: #fff;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 0.55rem 1rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.browse-block {
-  /* 高度由 measureShell() 测量后通过 --browse-h 注入：正好等于吸顶搜索框
-     与底部 Tab 之间的空间，避免列表底部被 Tab 挡住 */
-  height: var(--browse-h, calc(100vh - 14rem));
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.search-box:focus-within {
-  border-color: #ff5000;
-  box-shadow: 0 0 0 3px rgba(255, 80, 0, 0.12);
-}
-.search-icon {
-  font-size: 1rem;
-  line-height: 1;
-}
-.search-placeholder {
-  flex: 1;
-  font-size: 0.95rem;
-  color: #bbb;
-}
-
-/* 频道条 */
-.channel {
-  display: flex;
-  gap: 0.5rem;
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 0.9rem 0.5rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  /* 只横向滚动。browse-block 是固定高的纵向 flex 容器，不给 flex 就会被压矮，
-     而 overflow-x 会把 overflow-y 隐式变成 auto，于是内部又冒出纵向滚动条、图标被滚掉。 */
-  flex: 0 0 auto;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.channel-chip {
-  /* 单行不换行，宽度够放下 emoji 和最长四字标签（奶茶甜品） */
-  flex: 0 0 auto;
-  min-width: 4.9rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.78rem;
-  color: #444;
-  border: 0;
-  border-radius: 10px;
-  padding: 0.45rem 0.5rem;
-  background: transparent;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.channel-chip.active {
-  color: #ff5000;
-  background: #fff1e8;
-}
-.chip-emoji {
-  font-size: 1.4rem;
-}
-
-/* 标题通用 */
-.section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0 0.2rem;
-}
-.section-title {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: #2b1200;
-}
-.feed-count {
-  color: #aaa;
-  font-size: 0.8rem;
-}
-
-.recommend {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  flex: 0 0 auto;
-}
-.recommend-title {
-  margin: 0;
-  font-size: 0.95rem;
-  color: #333;
-}
-.recommend-row {
-  display: flex;
-  gap: 0.6rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 0.25rem;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.channel::-webkit-scrollbar,
-.recommend-row::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-.recommend-card {
-  flex: 0 0 auto;
-  width: 7.2rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.6rem 0.4rem;
-  border-radius: 0.9rem;
-  background: #fff;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-  text-decoration: none;
-  color: inherit;
-}
-.recommend-thumb {
-  flex-shrink: 0;
-  width: 2.6rem;
-  height: 2.6rem;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.3rem;
-  object-fit: cover;
-}
-.recommend-name {
-  font-size: 0.78rem;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.recommend-status {
-  font-size: 0.68rem;
-  color: #b0b0b0;
-}
-.recommend-status.open {
-  color: #21b36b;
-}
-
-/* 店铺流 */
-.shop-feed {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-}
-.feed-note {
-  margin: 0;
-  color: #ff7a18;
-  font-size: 0.82rem;
-}
-.shop-stream {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  padding-right: 0.25rem;
-}
-.shop-feed {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-}
-.feed-loading {
-  text-align: center;
-  color: #b0b0b0;
-  font-size: 0.8rem;
-  margin: 0;
-}
-.shop-card {
-  display: flex;
-  align-items: center;
-  gap: 1.15rem;
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.4rem 1.3rem;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
-  text-decoration: none;
-  color: inherit;
-  transition: box-shadow 0.12s ease;
-}
-.shop-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-}
-.shop-thumb {
-  flex-shrink: 0;
-  /* 5.4rem × 1.5 */
-  width: 8.1rem;
-  height: 8.1rem;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 3rem;
-  /* 有店铺照片时按图片渲染，object-fit 让它填满且不变形 */
-  object-fit: cover;
-}
-.shop-body {
-  flex: 1;
-  min-width: 0;
-}
-.shop-line {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.shop-line strong {
-  font-size: 1.02rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shop-status {
-  flex-shrink: 0;
-  font-size: 0.72rem;
-  background: #f2f3f5;
-  color: #666;
-  border-radius: 999px;
-  padding: 0.1rem 0.5rem;
-}
-.shop-status.open {
-  background: #fff1e8;
-  color: #ff6a00;
-}
-.shop-notice {
-  margin: 0.25rem 0 0;
-  color: #999;
-  font-size: 0.85rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shop-tags {
-  margin-top: 0.4rem;
-  display: flex;
-  gap: 0.4rem;
-}
-.tag {
-  font-size: 0.72rem;
-  color: #ff6a00;
-  background: #fff4ec;
-  border-radius: 4px;
-  padding: 0.05rem 0.4rem;
-}
-.enter {
-  flex-shrink: 0;
-  color: #ff5000;
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-
-/* 热卖推荐 */
-.deal-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-}
-.deal-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0.75rem;
-}
-.feed-pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-}
-.page-btn {
-  border: 1px solid #ddd;
-  background: #fff;
-  border-radius: 999px;
-  padding: 0.35rem 1rem;
-  cursor: pointer;
-  color: #444;
-}
-.page-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.page-info {
-  color: #999;
-  font-size: 0.9rem;
-}
-@media (max-width: 560px) {
-  .channel {
-    padding: 0.8rem 0.4rem;
-  }
-  .hero {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .hero-emoji {
-    font-size: 1.6rem;
-  }
-  .deal-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .flash-home {
-    padding: 0.5rem;
-  }
-}
-.deal-card {
-  background: #fff;
-  border-radius: var(--card-radius);
-  overflow: hidden;
-  text-decoration: none;
-  color: inherit;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-}
-.deal-thumb {
-  text-align: center;
-  font-size: 2.6rem;
-  padding: 0.9rem 0 0.6rem;
-  background: #fff4ec;
-}
-.deal-info {
-  padding: 0.5rem 0.7rem 0.7rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.deal-name {
-  font-weight: 600;
-  font-size: 0.95rem;
-}
-.deal-price {
-  color: #ff2f00;
-  font-size: 0.8rem;
-}
+.flash-home { display: grid; gap: 1rem; }
+.flash-hero { position: relative; isolation: isolate; display: flex; align-items: center; min-height: clamp(10rem, 21vw, 16rem); overflow: hidden; border-radius: 1.5rem; background: #342016; color: white; }
+.hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; z-index: -2; }
+.flash-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #25160ef5, #27170f9c 42%, #27170f15); }
+.hero-brand { padding: clamp(1.25rem, 5vw, 4rem); }
+.hero-brand h2 { font-size: clamp(2rem, 5vw, 4.1rem); line-height: 1.12; margin: 0 0 .6rem; letter-spacing: -.035em; }
+.hero-brand p { margin: 0; font-size: clamp(.9rem, 2vw, 1.1rem); color: #fff4e9; }
+.search-box { position: sticky; top: var(--brand-h, 3.6rem); z-index: 4; display: flex; align-items: center; gap: .7rem; padding: .45rem .5rem .45rem 1rem; background: #fff; border: 1px solid #eaded5; border-radius: 1rem; cursor: pointer; }
+.search-box:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
+.search-icon { color: #a74623; flex: 0 0 auto; }
+.search-placeholder { flex: 1; color: #675e58; font-size: .95rem; }
+.search-action { color: white; background: #b7421e; border-radius: .72rem; padding: .6rem 1.15rem; font-size: .85rem; font-weight: 700; }
+.browse-block { height: var(--browse-h, auto); overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 1.25rem; }
+.channel, .recommend-row { display: flex; flex: 0 0 auto; gap: .75rem; overflow: auto hidden; scrollbar-width: none; }
+.channel { padding: .65rem; background: #fff; border: 1px solid #eee3da; border-radius: 1rem; }
+.channel-chip { flex: 1 0 5rem; display: grid; justify-items: center; gap: .45rem; padding: .6rem .25rem; border: 1px solid transparent; border-radius: .9rem; background: transparent; color: #48362c; cursor: pointer; white-space: nowrap; font-weight: 650; }
+.channel-chip:hover, .channel-chip.active { background: #fff2e6; }
+.channel-chip.active { border-color: #edac8f; color: #9c3419; }
+.chip-emoji { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; overflow: hidden; border-radius: 50%; background: #f8ede4; font-size: 1.55rem; }
+.chip-emoji img { width: 100%; height: 100%; object-fit: cover; }
+.recommend, .shop-feed { display: grid; gap: .65rem; min-width: 0; flex: 0 0 auto; }
+.recommend-title, .section-title { margin: 0; font-size: 1.3rem; letter-spacing: -.02em; }
+.recommend-card, .shop-card { color: inherit; text-decoration: none; background: #fff; border: 1px solid #eee3da; border-radius: 1rem; overflow: hidden; }
+.recommend-card:hover, .shop-card:hover { border-color: #d89679; }
+.recommend-card { display: grid; gap: .35rem; flex: 0 0 clamp(10rem, 24vw, 17rem); min-width: 0; padding-bottom: .65rem; }
+.recommend-thumb { width: 100%; height: clamp(5rem, 11vw, 9rem); }
+.recommend-name, .recommend-status { margin-inline: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recommend-status { font-size: .75rem; color: #6e655d; }
+.recommend-status.open { color: #27744f; }
+.shop-stream { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.shop-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .55rem .85rem; align-items: center; padding: .75rem; }
+.shop-thumb, .recommend-thumb { display: grid; place-items: center; object-fit: cover; font-size: 2rem; background: #f3e6da; }
+.shop-thumb { grid-row: span 2; width: clamp(4.25rem, 14vw, 7rem); aspect-ratio: 1; border-radius: .7rem; }
+.shop-line { display: flex; gap: .35rem .6rem; flex-wrap: wrap; align-items: center; }
+.shop-line strong { min-width: 0; overflow-wrap: anywhere; }
+.shop-status { font-size: .72rem; padding: .14rem .5rem; border-radius: 1rem; background: #efeeec; color: #594e46; }
+.shop-status.open { background: #e9f4ec; color: #246a3e; }
+.shop-notice, .shop-address { margin: .3rem 0 0; color: #6e655d; font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.enter { color: #a23a1d; font-size: .8rem; font-weight: 700; }
+.feed-note, .feed-loading { margin: 0; padding: 1rem; background: #fff; border-radius: .8rem; color: #66584e; }
+@media (max-width: 680px) { .shop-stream { grid-template-columns: minmax(0, 1fr); } .flash-home { gap: .75rem; } .channel-chip { flex-basis: 4.5rem; } }
 </style>

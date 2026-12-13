@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { demoShopPhoto, demoDishPhoto } from '@/utils/foodPhotos'
 import { getShop, listCategories, listProducts } from '@/api/shop'
 import { addToCart, getCart, saveDeliveryInfo } from '@/api/cart'
 import { createOrder } from '@/api/order'
@@ -228,8 +229,8 @@ onMounted(async () => {
     <button class="back-home" data-testid="shop-back" @click="goBack">← 返回</button>
     <template v-if="shop">
       <img
-        v-if="shop.coverImageUrl"
-        :src="shop.coverImageUrl"
+        v-if="shop.coverImageUrl || demoShopPhoto(shop)"
+        :src="shop.coverImageUrl || demoShopPhoto(shop)"
         class="shop-cover"
         alt="店铺封面"
         data-testid="shop-cover"
@@ -280,7 +281,7 @@ onMounted(async () => {
               :data-testid="`product-card-${product.id}`"
               class="product-card"
             >
-              <img v-if="product.imageUrl" :src="product.imageUrl" class="dish-thumb" alt="菜品图" />
+              <img v-if="product.imageUrl || demoDishPhoto(product, shopId)" :src="product.imageUrl || demoDishPhoto(product, shopId)" class="dish-thumb" :alt="product.imageUrl ? product.name : '菜品示意图'" loading="lazy" />
               <div
                 v-else
                 class="dish-thumb"
@@ -290,10 +291,6 @@ onMounted(async () => {
                 <strong>{{ product.name }}</strong>
                 <span class="product-desc">{{ product.description }}</span>
                 <span class="product-price">¥{{ fmt(product.price) }}</span>
-                <div class="product-tags">
-                  <span class="tag">招牌</span>
-                  <span class="tag">可加购</span>
-                </div>
               </div>
               <button
                 :data-testid="`add-${product.id}`"
@@ -317,13 +314,13 @@ onMounted(async () => {
     <p v-else class="loading-tip">{{ loadError || '店铺加载中…' }}</p>
 
     <!-- 点单页底部购物车 -->
-    <div v-if="isCustomer && shopCartItems.length" data-testid="shop-cart-bar" class="shop-cart-bar" @click="openSheet">
+    <button v-if="isCustomer && shopCartItems.length" type="button" data-testid="shop-cart-bar" class="shop-cart-bar" :aria-expanded="sheetOpen" aria-controls="shop-cart-sheet" @click="openSheet">
       <span class="cart-summary">🛒 共 {{ cartCount() }} 件</span>
       <strong>合计 ¥{{ fmt(shopCartTotal) }}</strong>
       <span class="cart-go">{{ sheetOpen ? '收起 ▲' : '去结算' }}</span>
-    </div>
+    </button>
 
-    <div v-if="sheetOpen" class="shop-sheet">
+    <div v-if="sheetOpen" id="shop-cart-sheet" class="shop-sheet">
       <header class="sheet-head">
         <h3>订单信息</h3>
         <button class="sheet-close" @click="sheetOpen = false">收起 ▲</button>
@@ -752,5 +749,27 @@ onMounted(async () => {
   .product-desc {
     white-space: normal;
   }
+}
+.shop-page { padding: clamp(.85rem, 2vw, 1.5rem); border: 1px solid #ebdfd5; box-shadow: none; }
+.shop-cover { aspect-ratio: 4 / 1; max-height: 17rem; object-position: center 55%; }
+.shop-head { padding: .45rem 0 .9rem; border-bottom: 1px solid #f0e7df; }
+.shop-head h2 { font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -.015em; }
+.shop-notice, .product-desc { color: #6a5b52; }
+.shop-status.open { background: #e8f4ec; color: #246a3e; }
+.cat-rail { background: #fbf6ef; border: 0; border-radius: .9rem; padding: .45rem; }
+.cat-tab { border: 0; border-radius: .65rem; background: transparent; }
+.cat-tab.active { background: #f5ded0; color: #8e3016; }
+.product-card { border-color: #eee4dc; border-radius: .9rem; }
+.product-price { color: #a43a1d; font-size: 1.1rem; }
+.add-btn:not(:disabled) { background: #a73b20; color: white; }
+.shop-cart-bar { border: 0; font: inherit; cursor: pointer; }
+@media (min-width: 1000px) { .product-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .shop-cover { aspect-ratio: 5 / 2; }
+  .cat-rail { width: 4.4rem; padding: .25rem; }
+  .rail-tab { padding-inline: .15rem; }
+  .product-card { gap: .45rem; padding: .5rem; flex-wrap: wrap; }
+  .dish-thumb { width: 3.6rem; height: 3.6rem; }
+  .add-btn { margin-left: auto; }
 }
 </style>
