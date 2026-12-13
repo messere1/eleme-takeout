@@ -1,21 +1,41 @@
 :root {
-  --brand-gradient: linear-gradient(120deg, #ff7a18 0%, #ff2f00 100%);
-  --brand-bg: #faf5ef;
-  --card-radius: 18px;
+  /* 美团 / 饿了么风格 V2.0 视觉主题变量 */
+  --brand-primary: #ff5500;
+  --brand-primary-deep: #e63e00;
+  --brand-gold: #ffd100;
+  --brand-gold-deep: #ffb800;
+  --brand-gradient: linear-gradient(135deg, #ff7b00 0%, #ff4400 100%);
+  --brand-gold-gradient: linear-gradient(135deg, #ffe047 0%, #ffc300 100%);
+  --brand-bg: #f4f5f7;
+  --surface-card: #ffffff;
+  --surface-subtle: #f8f9fb;
+  --text-primary: #1f2329;
+  --text-secondary: #5c626b;
+  --text-muted: #8f959e;
+  --border-soft: rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.045);
+  --shadow-card-hover: 0 8px 24px rgba(255, 85, 0, 0.12);
+  --card-radius: 16px;
 
   /* 底部 Tab 栏高度（含全面屏安全区），浮在它上面的元素共用这个变量定位。 */
-  --tabbar-height: calc(3.25rem + env(safe-area-inset-bottom, 0px));
+  --tabbar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
 
   /* Element Plus */
-  --el-color-primary: #ff5000;
-  --el-color-primary-light-3: #ff8340;
-  --el-color-primary-light-5: #ffa673;
-  --el-color-primary-light-7: #ffccb0;
-  --el-color-primary-light-8: #ffdcc6;
-  --el-color-primary-light-9: #fff1e8;
-  --el-color-primary-dark-2: #cc4000;
+  --el-color-primary: #ff5500;
+  --el-color-primary-light-3: #ff8533;
+  --el-color-primary-light-5: #ffa666;
+  --el-color-primary-light-7: #ffc9a3;
+  --el-color-primary-light-8: #ffdcc2;
+  --el-color-primary-light-9: #fff2e8;
+  --el-color-primary-dark-2: #d94600;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--brand-bg); color: #33241e; font-family: system-ui, "Microsoft YaHei", sans-serif; }
-button:focus-visible, a:focus-visible { outline: 2px solid #b64222; outline-offset: 2px; }
+body {
+  margin: 0;
+  background: var(--brand-bg);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button:focus-visible, a:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }

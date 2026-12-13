@@ -283,8 +283,9 @@ onMounted(() => {
     </template>
 
     <div v-else data-testid="cart-empty" class="cart-empty">
-      <p>购物车是空的</p>
-      <RouterLink to="/shops/1">去逛逛</RouterLink>
+      <div class="empty-ico" aria-hidden="true">🛒</div>
+      <p>购物车是空的，去挑点好吃的吧</p>
+      <RouterLink to="/" class="go-home-btn">逛逛附近好店</RouterLink>
     </div>
   </section>
 </template>
@@ -498,9 +499,11 @@ onMounted(() => {
     justify-content: flex-end;
   }
 }
-.cart-page { border: 1px solid #ecdfd5; box-shadow: none; }
-.cart-page h2 { letter-spacing: -.02em; margin-top: 0; }
-.cart-item { border: 1px solid #efe4db; border-radius: .85rem; }
-.cart-price, .cart-total { color: #a83e21; }
-.checkout-btn:not(:disabled) { background: #a73b20; color: white; }
+.cart-page { border: 1px solid var(--border-soft); box-shadow: var(--shadow-card); border-radius: 18px; }
+.cart-page h2 { letter-spacing: -.02em; margin-top: 0; font-weight: 800; }
+.cart-item { border: 1px solid #eff0f4; border-radius: 14px; background: #fafbfc; }
+.cart-price, .cart-total { color: #ff3b00; font-weight: 800; }
+.checkout-btn:not(:disabled) { background: var(--brand-gradient); color: #ffffff; box-shadow: 0 4px 14px rgba(255, 69, 0, 0.25); }
+.empty-ico { font-size: 2.6rem; margin-bottom: 0.5rem; }
+.go-home-btn { display: inline-block; margin-top: 0.5rem; padding: 0.5rem 1.4rem; border-radius: 999px; background: var(--brand-gradient); color: #ffffff !important; text-decoration: none; font-weight: 700; }
 </style>

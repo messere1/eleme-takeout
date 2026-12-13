@@ -43,7 +43,8 @@ function resolveUploads(data) {
   if (import.meta.env.BASE_URL === '/' || data === null || typeof data !== 'object') return data
   if (Array.isArray(data)) return data.map(resolveUploads)
   return Object.fromEntries(Object.entries(data).map(([key, value]) => [
-    key, uploadFields.has(key) && typeof value === 'string' && value.startsWith('/uploads/')
+    key,
+    uploadFields.has(key) && typeof value === 'string' && (value.startsWith('/uploads/') || value.startsWith('/food/'))
       ? import.meta.env.BASE_URL + value.slice(1)
       : resolveUploads(value),
   ]))

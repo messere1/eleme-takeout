@@ -1,5 +1,5 @@
 <script setup>
-// 「我的」首页：头像/昵称在最上面，个人信息合并成一条「个人资料」入口，
+// 「我的」首页：美团/饿了么风格会员卡片布局，头像/昵称在最上面，个人信息保留「个人资料」入口，
 // 订单入口与订单页四个页签对齐；退款记录并入「我的订单」，不再单列。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -79,16 +79,21 @@ onMounted(async () => {
       <img v-if="avatar" class="me-avatar" :src="avatar" alt="头像" />
       <span v-else class="me-avatar placeholder">👤</span>
       <div class="me-id">
-        <strong class="me-name" data-testid="profile-nickname-text">{{ nickname }}</strong>
+        <div class="me-name-row">
+          <strong class="me-name" data-testid="profile-nickname-text">{{ nickname }}</strong>
+          <span class="vip-chip">V2.0 吃货会员</span>
+        </div>
         <span class="me-phone" data-testid="profile-phone-text">{{ maskedPhone }}</span>
       </div>
       <RouterLink to="/profile/edit" class="me-edit" data-testid="profile-edit">设置</RouterLink>
     </header>
 
+    <!-- 超级吃货卡 / 积分黑金横幅 -->
     <RouterLink to="/points" class="me-banner" data-testid="profile-banner">
       <div>
-        <strong>积分当钱花</strong>
-        <span>100 积分 = ¥1，下单可抵现</span>
+        <span class="banner-tag">超级吃货卡</span>
+        <strong>积分当钱花 · 天天领神券</strong>
+        <span>100 积分 = ¥1，下单可叠加抵现</span>
       </div>
       <em>去看看 ›</em>
     </RouterLink>
@@ -105,7 +110,7 @@ onMounted(async () => {
       </RouterLink>
     </div>
 
-    <!-- 我的订单：和订单页四个页签一致，退款记录并入这里 -->
+    <!-- 我的订单：和订单页四个页签一致 -->
     <section class="me-card">
       <div class="card-head">
         <h3>我的订单</h3>
@@ -172,6 +177,8 @@ onMounted(async () => {
 
 <style scoped>
 .me-page {
+  max-width: 48rem;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
@@ -180,47 +187,65 @@ onMounted(async () => {
 .me-header {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
-  background: linear-gradient(135deg, #fff1e6, #ffe0cc);
-  border-radius: 16px;
-  padding: 1.1rem 1.2rem;
+  gap: 0.95rem;
+  background: linear-gradient(135deg, #ff7a00 0%, #ff4500 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 1.25rem 1.3rem;
+  box-shadow: 0 8px 24px rgba(255, 69, 0, 0.22);
 }
 .me-avatar {
-  width: 3.4rem;
-  height: 3.4rem;
+  width: 3.7rem;
+  height: 3.7rem;
   border-radius: 50%;
   object-fit: cover;
-  background: #fff;
+  background: #ffffff;
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
 }
 .me-avatar.placeholder {
   display: grid;
   place-items: center;
-  font-size: 1.6rem;
+  font-size: 1.65rem;
 }
 .me-id {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.25rem;
   flex: 1;
   min-width: 0;
 }
+.me-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
 .me-name {
   font-size: 1.25rem;
-  color: #2b1d00;
+  font-weight: 800;
+  color: #ffffff;
+}
+.vip-chip {
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: #ffd100;
+  color: #2b1700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
 }
 .me-phone {
-  color: #8a6b4a;
-  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.84rem;
   letter-spacing: 0.02em;
 }
 .me-edit {
   text-decoration: none;
-  color: #b34700;
-  background: rgba(255, 255, 255, 0.9);
+  color: #e64500;
+  background: #ffffff;
   border-radius: 999px;
-  padding: 0.35rem 0.9rem;
-  font-size: 0.85rem;
-  font-weight: 600;
+  padding: 0.36rem 0.95rem;
+  font-size: 0.84rem;
+  font-weight: 700;
 }
 .me-banner {
   display: flex;
@@ -228,32 +253,50 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 0.75rem;
   text-decoration: none;
-  color: #7a3b00;
-  background: linear-gradient(135deg, #ffd8bd, #ffb37f);
-  border-radius: 14px;
-  padding: 0.9rem 1.1rem;
+  color: #ffe3a3;
+  background: linear-gradient(135deg, #27231f 0%, #3d3124 100%);
+  border-radius: 16px;
+  padding: 0.95rem 1.2rem;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+}
+.banner-tag {
+  display: inline-block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #2b1700;
+  background: #ffd100;
+  border-radius: 5px;
+  padding: 0.08rem 0.42rem;
+  margin-bottom: 0.25rem;
 }
 .me-banner strong {
   display: block;
   font-size: 1.02rem;
+  color: #fff3d1;
 }
 .me-banner span {
-  font-size: 0.8rem;
-  opacity: 0.8;
+  font-size: 0.78rem;
+  color: rgba(255, 235, 189, 0.8);
 }
 .me-banner em {
   font-style: normal;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #ffe047, #ffb800);
+  color: #2b1700;
+  padding: 0.34rem 0.8rem;
+  border-radius: 999px;
   white-space: nowrap;
 }
 .me-stats {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-soft);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0.6rem;
-  background: #fff;
-  border-radius: 14px;
-  padding: 0.9rem 0.5rem;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 0.95rem 0.5rem;
   text-align: center;
 }
 .stat {
@@ -263,36 +306,39 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.25rem;
   text-decoration: none;
-  color: #666;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 .stat b {
-  color: #ff5000;
-  font-size: 1.15rem;
+  color: #ff4500;
+  font-size: 1.2rem;
+  font-weight: 800;
 }
 .stat span {
   font-size: 0.78rem;
 }
 .me-card {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
-  background: #fff;
-  border-radius: 14px;
-  padding: 1rem 1.1rem;
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 1rem 1.15rem;
 }
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.8rem;
 }
 .card-head h3 {
   margin: 0;
   font-size: 1rem;
+  font-weight: 800;
 }
 .more {
   border: none;
   background: transparent;
-  color: #999;
+  color: var(--text-muted);
   font-size: 0.82rem;
   text-decoration: none;
   cursor: pointer;
@@ -309,13 +355,17 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.45rem 0.2rem;
+  gap: 0.32rem;
+  padding: 0.5rem 0.2rem;
+  border-radius: 12px;
   cursor: pointer;
-  color: #555;
+  color: var(--text-secondary);
+}
+.order-entry:hover {
+  background: #fff6f0;
 }
 .entry-ico {
-  font-size: 1.45rem;
+  font-size: 1.5rem;
   line-height: 1;
 }
 .entry-label {
@@ -324,14 +374,14 @@ onMounted(async () => {
 }
 .entry-badge {
   position: absolute;
-  top: 0.1rem;
-  right: 0.55rem;
-  min-width: 1.05rem;
-  height: 1.05rem;
+  top: 0.12rem;
+  right: 0.65rem;
+  min-width: 1.08rem;
+  height: 1.08rem;
   padding: 0 0.25rem;
   border-radius: 999px;
-  background: #ff3b30;
-  color: #fff;
+  background: #ff2b2b;
+  color: #ffffff;
   font-size: 0.62rem;
   font-style: normal;
   display: grid;
@@ -348,15 +398,19 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.25rem;
   text-decoration: none;
-  color: #666;
+  color: var(--text-secondary);
+  padding: 0.45rem 0.2rem;
+  border-radius: 12px;
+  background: #f8f9fb;
 }
 .wallet-cell b {
-  color: #2b2b2b;
+  color: var(--text-primary);
   font-size: 1.05rem;
+  font-weight: 800;
 }
 .wallet-cell span {
-  font-size: 0.75rem;
-  color: #999;
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 .func-grid {
   display: grid;
@@ -369,16 +423,22 @@ onMounted(async () => {
   align-items: center;
   gap: 0.35rem;
   text-decoration: none;
-  color: #555;
-  font-size: 0.78rem;
-  padding: 0.45rem 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.55rem 0;
+  border-radius: 12px;
+}
+.func:hover {
+  background: #fff6f0;
+  color: #ff4500;
 }
 .func-ico {
-  font-size: 1.4rem;
+  font-size: 1.45rem;
 }
 .me-loading {
   text-align: center;
-  color: #aaa;
+  color: var(--text-muted);
   font-size: 0.82rem;
 }
 @media (max-width: 520px) {

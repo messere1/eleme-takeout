@@ -4,12 +4,26 @@ import { useRouter } from 'vue-router'
 import { listRecommendedShops, listShops } from '@/api/shop'
 import { listBusinessCategories } from '@/api/merchant'
 import { categoryPhoto, demoShopPhoto, foodPhoto } from '@/utils/foodPhotos'
+import { formatSales, getShopMeta } from '@/utils/shopMeta'
 
 const router = useRouter()
 
-function goSearch() {
+function goSearch(q) {
+  if (typeof q === 'string' && q.trim()) {
+    router.push({ path: '/search', query: { q: q.trim() } })
+    return
+  }
   router.push('/search')
 }
+
+const HOT_KEYWORDS = ['麻辣香锅', '鲜果奶茶', '安格斯牛堡', '豚骨拉面', '炭烤羊肉串', '煎饼果子', '轻食沙拉']
+
+const PROMO_TILES = [
+  { title: '天天神券', sub: '领满30减8红包', badge: '热领', emoji: '🧧', to: '/coupons', tone: 'orange' },
+  { title: '积分商城', sub: '100积分=¥1抵现', badge: 'V2.0', emoji: '🎁', to: '/points', tone: 'gold' },
+  { title: '虚拟钱包', sub: '充值返现秒支付', badge: '专享', emoji: '💳', to: '/wallet', tone: 'blue' },
+  { title: '夜宵烤串', sub: '炭火现烤热乎达', badge: '人气', emoji: '🍢', query: '烧烤', tone: 'purple' },
+]
 
 const EMOJI = ['🥞', '🌶️', '🧋', '🍣', '🍢', '🍞', '🍔', '🥡']
 const BG = ['#fff1e8', '#fff0f0', '#f4f1ff', '#eef8ff', '#fff7ed', '#fdeef7']
@@ -19,20 +33,49 @@ const feedError = ref('')
 
 // 短标签只给不与其它品类重名的用；奶茶甜品/甜品烘焙、中式快餐/快餐便当这类
 // 名字相近的品类保留全名，否则两个 chip 会显示成同一个词。
-const CATEGORY_META = { 快餐便当:['🍜','快餐'],奶茶饮品:['🧋','奶茶'],小吃炸物:['🥡','小吃'],汉堡披萨:['🍔','汉堡'],日韩料理:['🍣','日料'],烧烤夜宵:['🍢','烧烤'],甜品烘焙:['🍰','甜品'],健康轻食:['🥗','轻食'],中式快餐:['🍚','中式快餐'],西式简餐:['🍝','西式简餐'],奶茶甜品:['🍮','奶茶甜品'],地方菜系:['🥘','地方菜系'] }
+const CATEGORY_META = {
+  快餐便当: ['🍜', '快餐便当'],
+  奶茶饮品: ['🧋', '奶茶果茶'],
+  小吃炸物: ['🍗', '小吃炸物'],
+  汉堡披萨: ['🍔', '汉堡披萨'],
+  日韩料理: ['🍣', '日韩料理'],
+  烧烤夜宵: ['🍢', '烧烤夜宵'],
+  甜品烘焙: ['🍰', '甜品烘焙'],
+  健康轻食: ['🥗', '健康轻食'],
+  中式快餐: ['🍚', '中式快餐'],
+  西式简餐: ['🍝', '西式简餐'],
+  奶茶甜品: ['🍮', '奶茶甜品'],
+  地方菜系: ['🥘', '地方菜系'],
+}
+
 const categories = ref([])
 const activeCategoryId = ref(null)
+
+// 美团/饿了么风格筛选与排序
+const sortKey = ref('default') // default | sales | rating | speed | minOrder
+const filterOpenOnly = ref(false)
+const filterFreeDelivery = ref(false)
+const filterHighRated = ref(false)
+
+const SORT_OPTIONS = [
+  { key: 'default', label: '综合排序' },
+  { key: 'sales', label: '销量最高' },
+  { key: 'rating', label: '评分最高' },
+  { key: 'speed', label: '配送最快' },
+  { key: 'minOrder', label: '起送最低' },
+]
 
 function decorate(shop, index) {
   return {
     ...shop,
     emoji: shop.emoji || EMOJI[index % EMOJI.length],
     bg: shop.bg || BG[index % BG.length],
+    meta: getShopMeta(shop),
   }
 }
 
 function statusText(status) {
-  return { OPEN: '营业中', CLOSED: '休息中', TEMP_CLOSED: '临时闭店' }[status] || status
+  return { OPEN: '营业中', CLOSED: '休息中', TEMP_CLOSED: '临时打烊' }[status] || status
 }
 
 const currentPage = ref(1)
@@ -41,6 +84,40 @@ const feedLoading = ref(false)
 let latestLoadId = 0
 
 const recommended = ref([])
+
+const displayedShops = computed(() => {
+  let list = shops.value
+  if (filterOpenOnly.value) list = list.filter((s) => s.status === 'OPEN')
+  if (filterFreeDelivery.value) list = list.filter((s) => s.meta.deliveryFee === 0)
+  if (filterHighRated.value) list = list.filter((s) => s.meta.rating >= 4.8)
+
+  if (sortKey.value === 'default') return list
+  const copy = [...list]
+  if (sortKey.value === 'sales') copy.sort((a, b) => b.meta.monthlySales - a.meta.monthlySales)
+  else if (sortKey.value === 'rating') copy.sort((a, b) => b.meta.rating - a.meta.rating)
+  else if (sortKey.value === 'speed') copy.sort((a, b) => a.meta.deliveryMins - b.meta.deliveryMins)
+  else if (sortKey.value === 'minOrder') copy.sort((a, b) => a.meta.minOrder - b.meta.minOrder)
+  return copy
+})
+
+const activeCategoryName = computed(
+  () => categories.value.find((item) => item.id === activeCategoryId.value)?.name || '附近推荐好店',
+)
+
+const hasActiveFilters = computed(
+  () => Boolean(activeCategoryId.value || filterOpenOnly.value || filterFreeDelivery.value || filterHighRated.value || sortKey.value !== 'default'),
+)
+
+async function resetAllFilters() {
+  sortKey.value = 'default'
+  filterOpenOnly.value = false
+  filterFreeDelivery.value = false
+  filterHighRated.value = false
+  if (activeCategoryId.value !== null) {
+    activeCategoryId.value = null
+    await load(1, false, null)
+  }
+}
 
 async function loadRecommended() {
   try {
@@ -79,22 +156,31 @@ async function load(page, append = false, categoryId = activeCategoryId.value) {
   }
 }
 
-async function selectCategory(id) { activeCategoryId.value = activeCategoryId.value === id ? null : id; await load(1,false,activeCategoryId.value) }
+async function selectCategory(id) {
+  activeCategoryId.value = activeCategoryId.value === id ? null : id
+  await load(1, false, activeCategoryId.value)
+}
 
-const brandHeight = ref(56) // 动态测量品牌栏高度
-const browseHeight = ref(0) // 店铺区可视高度：视口扣掉顶栏、吸顶搜索框和底栏
+function handleTileClick(tile) {
+  if (tile.query) {
+    goSearch(tile.query)
+    return
+  }
+  if (tile.to) router.push(tile.to)
+}
+
+const brandHeight = ref(56)
+const browseHeight = ref(0)
 const searchBox = ref(null)
 const browseBlock = ref(null)
 
-// 店铺区高度按真实测量值算，不再写死 rem：写死会在字号/缩放/安全区变化时
-// 比可用空间高出一截，底部被固定 Tab 挡住，最后一张卡片滚不出来。
 function measureShell() {
   const bar = document.querySelector('.brand-bar')
   if (bar) brandHeight.value = bar.offsetHeight
   const tabbar = document.querySelector('.tabbar')
   const searchHeight = searchBox.value ? searchBox.value.offsetHeight : 0
   const reserved =
-    brandHeight.value + searchHeight + (tabbar ? tabbar.offsetHeight : 0) + 12 // 12 = 店铺区与搜索框的间距
+    brandHeight.value + searchHeight + (tabbar ? tabbar.offsetHeight : 0) + 12
   browseHeight.value = Math.max(240, window.innerHeight - reserved)
 }
 
@@ -115,25 +201,22 @@ function maybeLoadMore() {
 function searchStuck() {
   const box = searchBox.value
   if (!box) return false
-  // 搜索框吸到品牌栏下方
   return box.getBoundingClientRect().top <= brandHeight.value + 2
 }
 
 function relayScroll(delta) {
   const block = browseBlock.value
   if (!block || delta === 0) return false
-  if (!searchStuck()) return false // 搜索框未触顶：整页滚动
+  if (!searchStuck()) return false
 
   const canDown = block.scrollTop + block.clientHeight < block.scrollHeight - 1
   const canUp = block.scrollTop > 0
 
   if (delta > 0) {
-    // 往下：列表还能滚就滚列表，到底了才交回整页
     if (!canDown) return false
     block.scrollTop += delta
     maybeLoadMore()
   } else {
-    // 往上：列表没到顶就滚列表，到顶了才交回整页
     if (!canUp) return false
     block.scrollTop += delta
   }
@@ -141,8 +224,6 @@ function relayScroll(delta) {
 }
 
 function onWindowWheel(event) {
-  // 列表吃掉这次滚动后必须拦掉默认行为：否则整页会跟着一起滚，店铺区被顶到
-  // 吸顶搜索框下面，表现为滚动错位、顶部/底部被截断。
   if (relayScroll(event.deltaY)) event.preventDefault()
 }
 
@@ -168,8 +249,6 @@ function onWindowTouchMove(event) {
   if (relayScroll(dy)) event.preventDefault()
 }
 
-// 鼠标在品类条上滚动时转成横向滚动；滚到两端就把这次滚动交回页面。
-// 必须 stopPropagation：否则 window 上的 onWindowWheel 还会再滚一次店铺区。
 function onChannelWheel(event) {
   const el = event.currentTarget
   if (el.scrollWidth <= el.clientWidth) return
@@ -186,7 +265,16 @@ onMounted(() => {
   measureShell()
   load(1)
   loadRecommended()
-  listBusinessCategories().then(items=>{categories.value=(items||[]).map(c=>{const meta=CATEGORY_META[c.name]||['🍽️',c.name.slice(0,4)];return {...c,emoji:meta[0],displayName:meta[1]}})}).catch(()=>{categories.value=[]})
+  listBusinessCategories()
+    .then((items) => {
+      categories.value = (items || []).map((c) => {
+        const meta = CATEGORY_META[c.name] || ['🍽️', c.name.slice(0, 4)]
+        return { ...c, emoji: meta[0], displayName: meta[1] }
+      })
+    })
+    .catch(() => {
+      categories.value = []
+    })
   window.addEventListener('wheel', onWindowWheel, { passive: false })
   window.addEventListener('touchstart', onWindowTouchStart, { passive: true })
   window.addEventListener('touchmove', onWindowTouchMove, { passive: false })
@@ -202,43 +290,98 @@ onUnmounted(() => {
 
 <template>
   <div class="flash-home" :style="shellStyle">
-    <section class="flash-hero">
-      <img class="hero-photo" :src="foodPhoto('hero')" alt="" fetchpriority="high" />
-      <div class="hero-brand">
-        <div>
-          <h2>今天吃什么？</h2>
-          <p>发现店铺，挑选想吃的菜。</p>
-        </div>
-      </div>
-    </section>
-
+    <!-- 吸顶搜索栏 -->
     <div
       ref="searchBox"
       class="search-box"
       data-testid="home-search-entry"
       role="button"
       tabindex="0"
-      @click="goSearch"
-      @keyup.enter="goSearch"
+      @click="goSearch()"
+      @keyup.enter="goSearch()"
     >
-      <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
-      <span class="search-placeholder">搜索店铺或菜品</span>
+      <svg class="search-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
+      <span class="search-placeholder">搜索店铺、美食，如：麻辣香锅 · 鲜果奶茶 · 煎饼果子</span>
       <span class="search-action" aria-hidden="true">搜索</span>
     </div>
 
     <div ref="browseBlock" class="browse-block" @scroll.passive="maybeLoadMore">
-      <section class="channel" data-testid="home-channel" @wheel="onChannelWheel">
-        <button v-for="item in categories" :key="item.id" class="channel-chip" :class="{ active: activeCategoryId === item.id }" :data-testid="`home-category-${item.id}`" @click="selectCategory(item.id)">
-          <span class="chip-emoji" aria-hidden="true">
-            <img v-if="categoryPhoto(item.name)" :src="categoryPhoto(item.name)" alt="" loading="lazy" />
-            <template v-else>{{ item.emoji }}</template>
-          </span>
-          <span>{{ item.displayName }}</span>
-        </button>
+      <!-- 热搜关键词直达 -->
+      <div class="hot-strip" aria-label="热门搜索">
+        <span class="hot-label">热搜</span>
+        <button
+          v-for="word in HOT_KEYWORDS"
+          :key="word"
+          type="button"
+          class="hot-pill"
+          @click="goSearch(word)"
+        >{{ word }}</button>
+      </div>
+
+      <!-- 美团/饿了么风格主视觉活动横幅 + V2.0 快捷瓷片 -->
+      <section class="hero-stage">
+        <div class="flash-hero" @click="goSearch('香锅')">
+          <img class="hero-photo" :src="foodPhoto('spicy-hotpot')" alt="" fetchpriority="high" />
+          <div class="hero-brand">
+            <span class="hero-eyebrow">🔥 天大校园美食节 · V2.0</span>
+            <h2>满30减8 · 吃货神券天天领</h2>
+            <p>精选 12 大品类人气好店，最快 18 分钟热乎送达寝室</p>
+            <div class="hero-perks">
+              <span>⚡ 准时必达</span>
+              <span>🧧 满减叠加</span>
+              <span>💎 积分抵现</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="promo-tiles">
+          <button
+            v-for="tile in PROMO_TILES"
+            :key="tile.title"
+            type="button"
+            class="promo-tile"
+            :class="`tone-${tile.tone}`"
+            @click="handleTileClick(tile)"
+          >
+            <div class="tile-copy">
+              <span class="tile-badge">{{ tile.badge }}</span>
+              <strong>{{ tile.title }}</strong>
+              <small>{{ tile.sub }}</small>
+            </div>
+            <span class="tile-emoji" aria-hidden="true">{{ tile.emoji }}</span>
+          </button>
+        </div>
       </section>
 
+      <!-- 金刚区：经营品类导航 -->
+      <section class="channel-card">
+        <div class="channel" data-testid="home-channel" @wheel="onChannelWheel">
+          <button
+            v-for="item in categories"
+            :key="item.id"
+            class="channel-chip"
+            :class="{ active: activeCategoryId === item.id }"
+            :data-testid="`home-category-${item.id}`"
+            @click="selectCategory(item.id)"
+          >
+            <span class="chip-emoji" aria-hidden="true">
+              <img v-if="categoryPhoto(item.name)" :src="categoryPhoto(item.name)" alt="" loading="lazy" />
+              <template v-else>{{ item.emoji }}</template>
+            </span>
+            <span class="chip-label">{{ item.displayName }}</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 猜你喜欢 · 口碑热榜横向卷轴 -->
       <section v-if="recommended.length" class="recommend" data-testid="home-recommend">
-        <h2 class="recommend-title">猜你喜欢</h2>
+        <div class="section-head">
+          <div class="section-head-left">
+            <h2 class="recommend-title">猜你喜欢</h2>
+            <span class="section-pill">天大高分口碑榜</span>
+          </div>
+          <button type="button" class="section-more" @click="goSearch()">探索更多 ›</button>
+        </div>
         <div class="recommend-row" @wheel="onChannelWheel">
           <RouterLink
             v-for="shop in recommended"
@@ -247,102 +390,828 @@ onUnmounted(() => {
             :data-testid="`home-recommend-${shop.id}`"
             class="recommend-card"
           >
-            <img
-              v-if="shop.imageUrl || demoShopPhoto(shop)"
-              :src="shop.imageUrl || demoShopPhoto(shop)"
-              class="recommend-thumb"
-              alt="店铺照片"
-              :data-testid="`home-recommend-image-${shop.id}`"
-            />
-            <div v-else class="recommend-thumb" :style="{ background: shop.bg }">{{ shop.emoji }}</div>
-            <strong class="recommend-name">{{ shop.shopName }}</strong>
-            <span class="recommend-status" :class="{ open: shop.status === 'OPEN' }">{{ statusText(shop.status) }}</span>
+            <div class="rec-media">
+              <img
+                v-if="shop.imageUrl || demoShopPhoto(shop)"
+                :src="shop.imageUrl || demoShopPhoto(shop)"
+                class="recommend-thumb"
+                alt="店铺照片"
+                :data-testid="`home-recommend-image-${shop.id}`"
+              />
+              <div v-else class="recommend-thumb" :style="{ background: shop.bg }">{{ shop.emoji }}</div>
+              <span v-if="shop.meta.badge" class="rec-ribbon">{{ shop.meta.badge }}</span>
+              <span class="rec-eta">{{ shop.meta.deliveryMins }}分钟</span>
+            </div>
+            <div class="rec-body">
+              <strong class="recommend-name">{{ shop.shopName }}</strong>
+              <div class="rec-stats">
+                <span class="rec-rating">★ {{ shop.meta.rating.toFixed(1) }}</span>
+                <span class="rec-sales">月售{{ formatSales(shop.meta.monthlySales) }}</span>
+                <span class="recommend-status" :class="{ open: shop.status === 'OPEN' }">{{ statusText(shop.status) }}</span>
+              </div>
+              <div class="rec-tags">
+                <span v-for="promo in shop.meta.promos.slice(0, 2)" :key="promo" class="promo-tag">{{ promo }}</span>
+              </div>
+            </div>
           </RouterLink>
         </div>
       </section>
 
+      <!-- 附近好店流 + 美团/饿了么筛选排序条 -->
       <section class="shop-feed">
-        <h2 class="section-title">{{ categories.find(item => item.id === activeCategoryId)?.name || '全部店铺' }}</h2>
+        <div class="feed-head">
+          <div class="section-head-left">
+            <h2 class="section-title">{{ activeCategoryName }}</h2>
+            <span v-if="displayedShops.length" class="shop-count">共 {{ displayedShops.length }} 家</span>
+          </div>
+          <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="sort-tabs" role="tablist">
+            <button
+              v-for="opt in SORT_OPTIONS"
+              :key="opt.key"
+              type="button"
+              class="sort-tab"
+              :class="{ active: sortKey === opt.key }"
+              @click="sortKey = opt.key"
+            >{{ opt.label }}</button>
+          </div>
+          <div class="quick-filters">
+            <button type="button" class="q-chip" :class="{ active: filterOpenOnly }" @click="filterOpenOnly = !filterOpenOnly">
+              营业中
+            </button>
+            <button type="button" class="q-chip" :class="{ active: filterFreeDelivery }" @click="filterFreeDelivery = !filterFreeDelivery">
+              免配送费
+            </button>
+            <button type="button" class="q-chip" :class="{ active: filterHighRated }" @click="filterHighRated = !filterHighRated">
+              4.8分以上
+            </button>
+          </div>
+        </div>
+
         <p v-if="feedError" data-testid="home-feed-note" class="feed-note">{{ feedError }}</p>
 
-        <div class="shop-stream">
+        <div v-if="displayedShops.length" class="shop-stream">
           <RouterLink
-            v-for="shop in shops"
+            v-for="shop in displayedShops"
             :key="shop.id"
             :to="`/shops/${shop.id}`"
             :data-testid="`home-shop-${shop.id}`"
             class="shop-card"
+            :class="{ closed: shop.status !== 'OPEN' }"
           >
-            <img
-              v-if="shop.imageUrl || demoShopPhoto(shop)"
-              :src="shop.imageUrl || demoShopPhoto(shop)"
-              class="shop-thumb"
-              alt="店铺照片"
-              :data-testid="`home-shop-image-${shop.id}`"
-            />
-            <div v-else class="shop-thumb" :style="{ background: shop.bg }">{{ shop.emoji }}</div>
+            <div class="shop-thumb-wrap">
+              <img
+                v-if="shop.imageUrl || demoShopPhoto(shop)"
+                :src="shop.imageUrl || demoShopPhoto(shop)"
+                class="shop-thumb"
+                alt="店铺照片"
+                :data-testid="`home-shop-image-${shop.id}`"
+              />
+              <div v-else class="shop-thumb" :style="{ background: shop.bg }">{{ shop.emoji }}</div>
+              <span v-if="shop.meta.badge" class="thumb-badge">{{ shop.meta.badge }}</span>
+            </div>
+
             <div class="shop-body">
               <div class="shop-line">
-                <strong>{{ shop.shopName }}</strong>
-                <span
-                  class="shop-status"
-                  :class="{ open: shop.status === 'OPEN' }"
-                >{{ statusText(shop.status) }}</span>
+                <strong class="shop-name">{{ shop.shopName }}</strong>
+                <span class="shop-status" :class="{ open: shop.status === 'OPEN' }">
+                  {{ statusText(shop.status) }}
+                </span>
               </div>
-              <p class="shop-notice">{{ shop.notice }}</p>
-              <p v-if="shop.shopAddress" class="shop-address">{{ shop.shopAddress }}</p>
+
+              <div class="shop-metrics">
+                <span class="metric-rating">★ {{ shop.meta.rating.toFixed(1) }}</span>
+                <span class="metric-muted">月售 {{ formatSales(shop.meta.monthlySales) }}</span>
+                <span class="metric-eta">{{ shop.meta.deliveryMins }}分钟 · {{ shop.meta.distanceKm }}km</span>
+              </div>
+
+              <div class="shop-delivery">
+                <span>起送 ¥{{ shop.meta.minOrder }}</span>
+                <span v-if="shop.meta.deliveryFee === 0" class="free-fee">免配送费</span>
+                <span v-else>配送 ¥{{ shop.meta.deliveryFee }}</span>
+                <span>人均 ¥{{ shop.meta.perCapita }}</span>
+                <span class="delivery-badge">{{ shop.meta.deliveryTag }}</span>
+              </div>
+
+              <p v-if="shop.notice" class="shop-notice">{{ shop.notice }}</p>
+              <p v-if="shop.shopAddress" class="shop-address">📍 {{ shop.shopAddress }}</p>
+
+              <div class="shop-promos">
+                <span v-for="promo in shop.meta.promos" :key="promo" class="promo-tag">{{ promo }}</span>
+                <span class="enter">进店点单 ›</span>
+              </div>
             </div>
-            <span class="enter">进店 ›</span>
           </RouterLink>
         </div>
 
-        <p v-if="feedLoading" class="feed-loading">加载中…</p>
+        <p v-else-if="!feedError && !feedLoading" class="feed-note">
+          当前筛选条件下暂无店铺，试试点击「重置筛选」查看全部好店。
+        </p>
+
+        <p v-if="feedLoading" class="feed-loading">正在加载更多好店…</p>
       </section>
     </div>
-
   </div>
 </template>
 
 <style scoped>
-.flash-home { display: grid; gap: 1rem; }
-.flash-hero { position: relative; isolation: isolate; display: flex; align-items: center; min-height: clamp(10rem, 21vw, 16rem); overflow: hidden; border-radius: 1.5rem; background: #342016; color: white; }
-.hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; z-index: -2; }
-.flash-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #25160ef5, #27170f9c 42%, #27170f15); }
-.hero-brand { padding: clamp(1.25rem, 5vw, 4rem); }
-.hero-brand h2 { font-size: clamp(2rem, 5vw, 4.1rem); line-height: 1.12; margin: 0 0 .6rem; letter-spacing: -.035em; }
-.hero-brand p { margin: 0; font-size: clamp(.9rem, 2vw, 1.1rem); color: #fff4e9; }
-.search-box { position: sticky; top: var(--brand-h, 3.6rem); z-index: 4; display: flex; align-items: center; gap: .7rem; padding: .45rem .5rem .45rem 1rem; background: #fff; border: 1px solid #eaded5; border-radius: 1rem; cursor: pointer; }
-.search-box:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
-.search-icon { color: #a74623; flex: 0 0 auto; }
-.search-placeholder { flex: 1; color: #675e58; font-size: .95rem; }
-.search-action { color: white; background: #b7421e; border-radius: .72rem; padding: .6rem 1.15rem; font-size: .85rem; font-weight: 700; }
-.browse-block { height: var(--browse-h, auto); overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 1.25rem; }
-.channel, .recommend-row { display: flex; flex: 0 0 auto; gap: .75rem; overflow: auto hidden; scrollbar-width: none; }
-.channel { padding: .65rem; background: #fff; border: 1px solid #eee3da; border-radius: 1rem; }
-.channel-chip { flex: 1 0 5rem; display: grid; justify-items: center; gap: .45rem; padding: .6rem .25rem; border: 1px solid transparent; border-radius: .9rem; background: transparent; color: #48362c; cursor: pointer; white-space: nowrap; font-weight: 650; }
-.channel-chip:hover, .channel-chip.active { background: #fff2e6; }
-.channel-chip.active { border-color: #edac8f; color: #9c3419; }
-.chip-emoji { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; overflow: hidden; border-radius: 50%; background: #f8ede4; font-size: 1.55rem; }
-.chip-emoji img { width: 100%; height: 100%; object-fit: cover; }
-.recommend, .shop-feed { display: grid; gap: .65rem; min-width: 0; flex: 0 0 auto; }
-.recommend-title, .section-title { margin: 0; font-size: 1.3rem; letter-spacing: -.02em; }
-.recommend-card, .shop-card { color: inherit; text-decoration: none; background: #fff; border: 1px solid #eee3da; border-radius: 1rem; overflow: hidden; }
-.recommend-card:hover, .shop-card:hover { border-color: #d89679; }
-.recommend-card { display: grid; gap: .35rem; flex: 0 0 clamp(10rem, 24vw, 17rem); min-width: 0; padding-bottom: .65rem; }
-.recommend-thumb { width: 100%; height: clamp(5rem, 11vw, 9rem); }
-.recommend-name, .recommend-status { margin-inline: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recommend-status { font-size: .75rem; color: #6e655d; }
-.recommend-status.open { color: #27744f; }
-.shop-stream { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
-.shop-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .55rem .85rem; align-items: center; padding: .75rem; }
-.shop-thumb, .recommend-thumb { display: grid; place-items: center; object-fit: cover; font-size: 2rem; background: #f3e6da; }
-.shop-thumb { grid-row: span 2; width: clamp(4.25rem, 14vw, 7rem); aspect-ratio: 1; border-radius: .7rem; }
-.shop-line { display: flex; gap: .35rem .6rem; flex-wrap: wrap; align-items: center; }
-.shop-line strong { min-width: 0; overflow-wrap: anywhere; }
-.shop-status { font-size: .72rem; padding: .14rem .5rem; border-radius: 1rem; background: #efeeec; color: #594e46; }
-.shop-status.open { background: #e9f4ec; color: #246a3e; }
-.shop-notice, .shop-address { margin: .3rem 0 0; color: #6e655d; font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.enter { color: #a23a1d; font-size: .8rem; font-weight: 700; }
-.feed-note, .feed-loading { margin: 0; padding: 1rem; background: #fff; border-radius: .8rem; color: #66584e; }
-@media (max-width: 680px) { .shop-stream { grid-template-columns: minmax(0, 1fr); } .flash-home { gap: .75rem; } .channel-chip { flex-basis: 4.5rem; } }
+.flash-home {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* 吸顶搜索框 */
+.search-box {
+  position: sticky;
+  top: var(--brand-h, 3.6rem);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.35rem 0.38rem 0.35rem 1rem;
+  background: #ffffff;
+  border: 2px solid #ff6a00;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(255, 85, 0, 0.1);
+  transition: box-shadow 0.15s ease;
+}
+.search-box:hover {
+  box-shadow: 0 6px 20px rgba(255, 85, 0, 0.18);
+}
+.search-icon {
+  color: #ff5500;
+  flex: 0 0 auto;
+}
+.search-placeholder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+.search-action {
+  color: #fff;
+  background: var(--brand-gradient);
+  border-radius: 999px;
+  padding: 0.5rem 1.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.browse-block {
+  height: var(--browse-h, auto);
+  overflow: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+}
+
+/* 热搜词条 */
+.hot-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 0 0 auto;
+  padding: 0.1rem 0;
+}
+.hot-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #ff4500;
+  background: #fff0e6;
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  flex-shrink: 0;
+}
+.hot-pill {
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  background: #ffffff;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 0.22rem 0.7rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+.hot-pill:hover {
+  border-color: #ffb88c;
+  color: #ff4500;
+  background: #fff7f0;
+}
+
+/* 主视觉活动区 + 4 瓷片 */
+.hero-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  flex: 0 0 auto;
+}
+.flash-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: 11.5rem;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #2b1409;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+}
+.hero-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: -2;
+  transition: transform 0.35s ease;
+}
+.flash-hero:hover .hero-photo {
+  transform: scale(1.04);
+}
+.flash-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(95deg, rgba(24, 10, 4, 0.9) 0%, rgba(28, 12, 5, 0.68) 52%, rgba(28, 12, 5, 0.15) 100%);
+}
+.hero-brand {
+  padding: 1.25rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.hero-eyebrow {
+  display: inline-flex;
+  align-self: flex-start;
+  background: #ffd100;
+  color: #2b1700;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+}
+.hero-brand h2 {
+  font-size: clamp(1.35rem, 2.8vw, 1.95rem);
+  line-height: 1.18;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.hero-brand p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: rgba(255, 246, 236, 0.92);
+}
+.hero-perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+}
+.hero-perks span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(4px);
+}
+
+.promo-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.promo-tile {
+  border: none;
+  border-radius: 16px;
+  padding: 0.85rem 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.promo-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+.tile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+.tile-badge {
+  align-self: flex-start;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 0.08rem 0.42rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.tile-copy strong {
+  font-size: 0.96rem;
+  color: #1f2329;
+}
+.tile-copy small {
+  font-size: 0.73rem;
+  color: #555e6a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-emoji {
+  font-size: 1.85rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.tone-orange { background: linear-gradient(135deg, #fff1e6 0%, #ffd8bd 100%); }
+.tone-orange .tile-badge { color: #d93f00; }
+.tone-gold { background: linear-gradient(135deg, #fffbe6 0%, #ffe994 100%); }
+.tone-gold .tile-badge { color: #9c6500; }
+.tone-blue { background: linear-gradient(135deg, #eef6ff 0%, #d4e8ff 100%); }
+.tone-blue .tile-badge { color: #0058cc; }
+.tone-purple { background: linear-gradient(135deg, #f6f0ff 0%, #e5d4ff 100%); }
+.tone-purple .tile-badge { color: #6728c9; }
+
+/* 金刚区 */
+.channel-card {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 0.7rem 0.65rem;
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+  flex: 0 0 auto;
+}
+.channel {
+  display: flex;
+  gap: 0.4rem;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.channel-chip {
+  flex: 1 0 5.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.5rem 0.25rem;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.8rem;
+  transition: all 0.15s ease;
+}
+.channel-chip:hover {
+  background: #fff6f0;
+}
+.channel-chip.active {
+  background: #fff2e8;
+  border-color: #ff6a00;
+  color: #e64500;
+}
+.chip-emoji {
+  display: grid;
+  place-items: center;
+  width: 3.35rem;
+  height: 3.35rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #f8f2ec;
+  font-size: 1.55rem;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+}
+.channel-chip.active .chip-emoji {
+  box-shadow: 0 0 0 2px #ff5500;
+}
+.chip-emoji img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.chip-label {
+  font-size: 0.79rem;
+}
+
+/* 区块标题 */
+.recommend, .shop-feed {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+.section-head, .feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.section-head-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.recommend-title, .section-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.section-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #b35900;
+  background: #fff3cc;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+}
+.shop-count {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.section-more, .reset-btn {
+  border: none;
+  background: transparent;
+  color: #ff5500;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 猜你喜欢卡片 */
+.recommend-row {
+  display: flex;
+  gap: 0.75rem;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  padding-bottom: 0.2rem;
+}
+.recommend-card {
+  flex: 0 0 clamp(12.2rem, 23vw, 15.5rem);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.recommend-card:hover {
+  transform: translateY(-2px);
+  border-color: #ffc399;
+  box-shadow: var(--shadow-card-hover);
+}
+.rec-media {
+  position: relative;
+  width: 100%;
+  height: 7.4rem;
+  overflow: hidden;
+  background: #f5ede6;
+}
+.recommend-thumb {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  font-size: 2.2rem;
+}
+.rec-ribbon {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #ffd100, #ffb000);
+  color: #2b1700;
+  padding: 0.14rem 0.45rem;
+  border-radius: 6px;
+}
+.rec-eta {
+  position: absolute;
+  right: 0.45rem;
+  bottom: 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.72);
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+}
+.rec-body {
+  padding: 0.65rem 0.75rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.recommend-name {
+  font-size: 0.94rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+}
+.rec-rating {
+  color: #ff6a00;
+  font-weight: 800;
+}
+.rec-sales {
+  color: var(--text-muted);
+}
+.recommend-status {
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+.recommend-status.open {
+  color: #169c53;
+  font-weight: 600;
+}
+.rec-tags {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+/* 排序 & 快捷筛选条 */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border-soft);
+}
+.sort-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+.sort-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 500;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sort-tab.active {
+  background: #fff1e6;
+  color: #ff4500;
+  font-weight: 700;
+}
+.quick-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.q-chip {
+  border: 1px solid #e5e7eb;
+  background: #f8f9fb;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 0.24rem 0.68rem;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.q-chip.active {
+  border-color: #ff6a00;
+  background: #fff2e8;
+  color: #e64500;
+  font-weight: 700;
+}
+
+/* 美团/饿了么门店流卡片 */
+.shop-stream {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+.shop-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: start;
+  padding: 0.9rem;
+  color: inherit;
+  text-decoration: none;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.shop-card:hover {
+  transform: translateY(-2px);
+  border-color: #ffc399;
+  box-shadow: var(--shadow-card-hover);
+}
+.shop-card.closed {
+  opacity: 0.75;
+}
+.shop-thumb-wrap {
+  position: relative;
+  width: 6.4rem;
+  height: 6.4rem;
+  flex-shrink: 0;
+}
+.shop-thumb {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  font-size: 2.3rem;
+  background: #f5ede6;
+  border-radius: 12px;
+}
+.thumb-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 0.64rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #ffd100, #ffae00);
+  color: #2b1700;
+  padding: 0.12rem 0.42rem;
+  border-radius: 12px 0 8px 0;
+}
+.shop-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.shop-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.shop-name {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-status {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: #f1f2f5;
+  color: var(--text-muted);
+}
+.shop-status.open {
+  background: #e9f9ef;
+  color: #169c53;
+}
+.shop-metrics {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+.metric-rating {
+  color: #ff5500;
+  font-weight: 800;
+}
+.metric-muted {
+  color: var(--text-secondary);
+}
+.metric-eta {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.shop-delivery {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.free-fee {
+  color: #169c53;
+  font-weight: 700;
+}
+.delivery-badge {
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #0066e6;
+  background: #ebf4ff;
+  padding: 0.08rem 0.38rem;
+  border-radius: 4px;
+}
+.shop-notice, .shop-address {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-promos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  margin-top: 0.12rem;
+}
+.promo-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #e63e00;
+  background: #fff3ed;
+  border: 1px solid #ffd0b8;
+  border-radius: 5px;
+  padding: 0.06rem 0.38rem;
+  white-space: nowrap;
+}
+.enter {
+  margin-left: auto;
+  color: #ff5500;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.feed-note, .feed-loading {
+  margin: 0;
+  padding: 1.2rem;
+  text-align: center;
+  background: #ffffff;
+  border-radius: 14px;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 900px) {
+  .hero-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shop-stream {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .flash-hero {
+    min-height: 9.5rem;
+  }
+  .shop-thumb-wrap {
+    width: 5.4rem;
+    height: 5.4rem;
+  }
+  .channel-chip {
+    flex-basis: 4.5rem;
+  }
+}
 </style>

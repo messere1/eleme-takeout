@@ -419,31 +419,34 @@ onMounted(load)
 
 <style scoped>
 .orders-page {
-  max-width: 42rem;
+  max-width: 48rem;
   margin: 0 auto;
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.5rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid var(--border-soft);
+  padding: 1.4rem;
+  box-shadow: var(--shadow-card);
 }
 .orders-page h2 {
   margin: 0 0 0.85rem;
+  font-weight: 800;
 }
 .orders-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 0.85rem;
-  border-bottom: 1px solid #f0f0f0;
-  padding-bottom: 0.5rem;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+  border-bottom: 1px solid #f0f1f5;
+  padding-bottom: 0.65rem;
 }
 .orders-tab {
   border: none;
   background: #f5f6f8;
-  color: #555;
+  color: var(--text-secondary);
   border-radius: 999px;
-  padding: 0.34rem 0.85rem;
-  font-size: 0.88rem;
+  padding: 0.38rem 0.95rem;
+  font-size: 0.86rem;
+  font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -451,9 +454,10 @@ onMounted(load)
   white-space: nowrap;
 }
 .orders-tab.active {
-  background: #ff5000;
-  color: #fff;
-  font-weight: 600;
+  background: var(--brand-gradient);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(255, 69, 0, 0.22);
 }
 .tab-count {
   font-size: 0.72rem;

@@ -17,11 +17,14 @@ const dishPhotos = new Map([
 ])
 
 export function categoryPhoto(name) {
-  if (/奶茶|甜品/.test(name)) return foodPhoto('milk-tea')
-  if (/小吃|烧烤/.test(name)) return foodPhoto('street-food')
-  if (/汉堡|披萨|西式/.test(name)) return foodPhoto('burger')
+  if (/奶茶|饮品/.test(name)) return foodPhoto('fruit-tea')
+  if (/甜品|烘焙/.test(name)) return foodPhoto('cake-bakery')
+  if (/烧烤|夜宵/.test(name)) return foodPhoto('bbq-skewers')
+  if (/小吃|炸物/.test(name)) return foodPhoto('fried-chicken')
+  if (/披萨/.test(name)) return foodPhoto('pizza-pasta')
+  if (/汉堡|西式/.test(name)) return foodPhoto('burger')
   if (/轻食/.test(name)) return foodPhoto('salad')
-  if (/日韩/.test(name)) return foodPhoto('sushi')
-  if (/快餐|菜系/.test(name)) return foodPhoto('beef-noodles')
+  if (/日韩/.test(name)) return foodPhoto('ramen-bowl')
+  if (/快餐|菜系/.test(name)) return foodPhoto('hunan-stirfry')
   return ''
 }
