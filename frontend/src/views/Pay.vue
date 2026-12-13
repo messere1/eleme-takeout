@@ -136,20 +136,21 @@ async function pay() {
 
 <style scoped>
 .pay-page {
-  max-width: 30rem;
-  margin: 1.5rem auto;
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.5rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  max-width: 32rem;
+  margin: 1.25rem auto;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.6rem;
+  box-shadow: var(--shadow-card);
 }
-.pay-page h2 { margin: 0 0 1rem; }
-.pay-message { color: #e34d1c; }
-.pay-box { display: flex; flex-direction: column; gap: 0.75rem; }
-.order-no { color: #999; }
+.pay-page h2 { margin: 0 0 1rem; font-size: 1.25rem; font-weight: 600; }
+.pay-message { color: #cf341c; background: #fff3f0; border: 1px solid #ffd5cc; border-radius: 10px; padding: 0.55rem 0.8rem; font-size: 0.86rem; }
+.pay-box { display: flex; flex-direction: column; gap: 0.8rem; }
+.order-no { color: var(--text-muted); font-family: var(--font-num); font-variant-numeric: tabular-nums; margin: 0; font-size: 0.86rem; }
 .amount { display: flex; justify-content: space-between; align-items: baseline; }
-.amount strong { color: #ff2f00; font-size: 2rem; }
-.payable strong { font-size: 2.2rem; }
+.amount strong { color: #ff3b00; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 1.75rem; font-weight: 700; }
+.payable strong { font-size: 2rem; }
 .coupon-block {
   border-top: 1px dashed #f0e2d6;
   border-bottom: 1px dashed #f0e2d6;

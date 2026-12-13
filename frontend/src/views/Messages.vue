@@ -28,7 +28,7 @@ const title = computed(() => (role === 'CUSTOMER' ? '消息' : '消息中心'))
     <button class="back" data-testid="messages-back" @click="router.push(backTo)">← 返回</button>
     <header class="head">
       <h2>{{ title }}</h2>
-      <p class="hint">像 QQ 一样和商家、骑手聊天，新消息每 2 秒自动刷新。</p>
+      <p class="hint">可在此联系商家或骑手，消息将自动同步。</p>
     </header>
     <ConversationList :role="role" :base-path="basePath" />
   </section>
@@ -36,11 +36,16 @@ const title = computed(() => (role === 'CUSTOMER' ? '消息' : '消息中心'))
 
 <style scoped>
 .messages-page {
-  max-width: 36rem;
-  margin: 1.2rem auto 2.4rem;
+  max-width: 44rem;
+  margin: 0.5rem auto 2rem;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+  padding: 1.35rem 1.4rem;
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.85rem;
 }
 .back {
   align-self: flex-start;

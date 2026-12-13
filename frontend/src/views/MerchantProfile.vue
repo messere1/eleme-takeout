@@ -41,8 +41,8 @@ async function remove(){if(!window.confirm('确认注销商家账号？'))return
   <section class="profile-page">
     <h2>商家信息</h2>
     <nav class="manage-links">
-      <RouterLink to="/merchant/reviews" class="manage-link" data-testid="merchant-link-reviews">⭐ 评价管理</RouterLink>
-      <RouterLink to="/merchant/messages" class="manage-link" data-testid="merchant-link-messages">💬 消息中心</RouterLink>
+      <RouterLink to="/merchant/reviews" class="manage-link" data-testid="merchant-link-reviews">评价管理</RouterLink>
+      <RouterLink to="/merchant/messages" class="manage-link" data-testid="merchant-link-messages">消息中心</RouterLink>
     </nav>
     <dl class="info-list">
       <div><dt>商家名称</dt><dd>{{ info.merchantName || '（未填写）' }}</dd></div>

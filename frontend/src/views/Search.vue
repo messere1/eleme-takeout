@@ -149,7 +149,7 @@ onMounted(() => {
       </section>
 
       <section class="search-card">
-        <h3 class="block-title">🔥 热门搜索</h3>
+        <h3 class="block-title">热门搜索</h3>
         <div class="hot-tags">
           <button
             v-for="item in HOT"
@@ -158,7 +158,7 @@ onMounted(() => {
             class="hot-tag"
             :class="{ flame: item.hot }"
             @click="pickHot(item.word)"
-          >{{ item.hot ? '🔥 ' : '' }}{{ item.word }}</button>
+          >{{ item.word }}</button>
         </div>
       </section>
     </template>
@@ -167,7 +167,7 @@ onMounted(() => {
       <p v-if="localOnly" data-testid="search-local-note" class="local-note">
         当前仅按店铺名匹配（经营类别 / 菜品搜索待后端接口）
       </p>
-      <p v-if="searching" class="search-empty">正在搜索相关美食…</p>
+      <p v-if="searching" class="search-empty">搜索中…</p>
       <ul v-else-if="results.length" class="result-list">
         <li
           v-for="shop in results"
@@ -367,8 +367,14 @@ onMounted(() => {
 }
 .result-rating {
   color: #ff5500;
-  font-weight: 800;
-  font-size: 0.8rem;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+.result-sales, .result-meta {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 .result-sales {
   color: var(--text-muted);

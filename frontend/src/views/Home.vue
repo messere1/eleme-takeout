@@ -19,10 +19,10 @@ function goSearch(q) {
 const HOT_KEYWORDS = ['麻辣香锅', '鲜果奶茶', '安格斯牛堡', '豚骨拉面', '炭烤羊肉串', '煎饼果子', '轻食沙拉']
 
 const PROMO_TILES = [
-  { title: '天天神券', sub: '领满30减8红包', badge: '热领', emoji: '🧧', to: '/coupons', tone: 'orange' },
-  { title: '积分商城', sub: '100积分=¥1抵现', badge: 'V2.0', emoji: '🎁', to: '/points', tone: 'gold' },
-  { title: '虚拟钱包', sub: '充值返现秒支付', badge: '专享', emoji: '💳', to: '/wallet', tone: 'blue' },
-  { title: '夜宵烤串', sub: '炭火现烤热乎达', badge: '人气', emoji: '🍢', query: '烧烤', tone: 'purple' },
+  { title: '红包卡券', sub: '满减红包下单立减', badge: '领券', to: '/coupons', tone: 'orange' },
+  { title: '积分商城', sub: '积分兑换无门槛券', badge: '积分', to: '/points', tone: 'gold' },
+  { title: '我的钱包', sub: '余额充值快捷付款', badge: '余额', to: '/wallet', tone: 'blue' },
+  { title: '夜宵烧烤', sub: '炭火烤串热乎送达', badge: '夜宵', query: '烧烤', tone: 'purple' },
 ]
 
 const EMOJI = ['🥞', '🌶️', '🧋', '🍣', '🍢', '🍞', '🍔', '🥡']
@@ -318,18 +318,18 @@ onUnmounted(() => {
         >{{ word }}</button>
       </div>
 
-      <!-- 美团/饿了么风格主视觉活动横幅 + V2.0 快捷瓷片 -->
+      <!-- 活动横幅 + 快捷入口 -->
       <section class="hero-stage">
         <div class="flash-hero" @click="goSearch('香锅')">
           <img class="hero-photo" :src="foodPhoto('spicy-hotpot')" alt="" fetchpriority="high" />
           <div class="hero-brand">
-            <span class="hero-eyebrow">🔥 天大校园美食节 · V2.0</span>
-            <h2>满30减8 · 吃货神券天天领</h2>
-            <p>精选 12 大品类人气好店，最快 18 分钟热乎送达寝室</p>
+            <span class="hero-eyebrow">午间特惠</span>
+            <h2>热食现做，准时送达</h2>
+            <p>周边多家合作门店满减叠加，支持红包与积分抵扣</p>
             <div class="hero-perks">
-              <span>⚡ 准时必达</span>
-              <span>🧧 满减叠加</span>
-              <span>💎 积分抵现</span>
+              <span>准时送达</span>
+              <span>满减优惠</span>
+              <span>积分抵现</span>
             </div>
           </div>
         </div>
@@ -348,7 +348,7 @@ onUnmounted(() => {
               <strong>{{ tile.title }}</strong>
               <small>{{ tile.sub }}</small>
             </div>
-            <span class="tile-emoji" aria-hidden="true">{{ tile.emoji }}</span>
+            <span class="tile-arrow" aria-hidden="true">›</span>
           </button>
         </div>
       </section>
@@ -373,14 +373,14 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <!-- 猜你喜欢 · 口碑热榜横向卷轴 -->
+      <!-- 猜你喜欢横向卷轴 -->
       <section v-if="recommended.length" class="recommend" data-testid="home-recommend">
         <div class="section-head">
           <div class="section-head-left">
             <h2 class="recommend-title">猜你喜欢</h2>
-            <span class="section-pill">天大高分口碑榜</span>
+            <span class="section-pill">口碑推荐</span>
           </div>
-          <button type="button" class="section-more" @click="goSearch()">探索更多 ›</button>
+          <button type="button" class="section-more" @click="goSearch()">全部店铺 ›</button>
         </div>
         <div class="recommend-row" @wheel="onChannelWheel">
           <RouterLink
@@ -497,21 +497,21 @@ onUnmounted(() => {
               </div>
 
               <p v-if="shop.notice" class="shop-notice">{{ shop.notice }}</p>
-              <p v-if="shop.shopAddress" class="shop-address">📍 {{ shop.shopAddress }}</p>
+              <p v-if="shop.shopAddress" class="shop-address">{{ shop.shopAddress }}</p>
 
               <div class="shop-promos">
                 <span v-for="promo in shop.meta.promos" :key="promo" class="promo-tag">{{ promo }}</span>
-                <span class="enter">进店点单 ›</span>
+                <span class="enter">进店 ›</span>
               </div>
             </div>
           </RouterLink>
         </div>
 
         <p v-else-if="!feedError && !feedLoading" class="feed-note">
-          当前筛选条件下暂无店铺，试试点击「重置筛选」查看全部好店。
+          当前筛选条件下暂无符合条件的店铺，可点击「重置筛选」查看全部门店。
         </p>
 
-        <p v-if="feedLoading" class="feed-loading">正在加载更多好店…</p>
+        <p v-if="feedLoading" class="feed-loading">加载中…</p>
       </section>
     </div>
   </div>
@@ -742,10 +742,30 @@ onUnmounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tile-emoji {
-  font-size: 1.85rem;
-  line-height: 1;
+.tile-arrow {
+  font-size: 1.2rem;
+  color: rgba(31, 35, 41, 0.4);
   flex-shrink: 0;
+}
+.hero-eyebrow,
+.rec-ribbon,
+.thumb-badge,
+.recommend-title,
+.section-title,
+.shop-name,
+.metric-rating,
+.rec-rating {
+  font-weight: 600;
+}
+.metric-rating,
+.rec-rating,
+.metric-muted,
+.metric-eta,
+.shop-delivery,
+.rec-sales,
+.rec-eta {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 .tone-orange { background: linear-gradient(135deg, #fff1e6 0%, #ffd8bd 100%); }
 .tone-orange .tile-badge { color: #d93f00; }

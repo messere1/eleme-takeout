@@ -3,12 +3,24 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { login } from '@/api/auth'
 import { session } from '@/utils/session'
+import { foodPhoto } from '@/utils/foodPhotos'
 
 const router = useRouter()
+
+const ROLES = [
+  { value: 'CUSTOMER', label: '顾客', desc: '点餐下单、查看配送与订单' },
+  { value: 'MERCHANT', label: '商家', desc: '管理门店、菜品与接单履约' },
+  { value: 'RIDER', label: '骑手', desc: '抢单配送、更新送达状态' },
+  { value: 'ADMIN', label: '管理员', desc: '平台账号、规则与售后管理' },
+]
 
 const form = reactive({ account: '', password: '', role: 'CUSTOMER' })
 const errorMessage = ref('')
 const submitting = ref(false)
+
+function currentRoleDesc() {
+  return ROLES.find((r) => r.value === form.role)?.desc || ''
+}
 
 async function submit() {
   errorMessage.value = ''
@@ -37,13 +49,54 @@ async function submit() {
 </script>
 
 <template>
-  <div class="auth-page">
+  <div class="auth-shell">
+    <aside class="auth-visual" aria-hidden="true">
+      <img :src="foodPhoto('hero')" alt="" class="visual-img" />
+      <div class="visual-overlay">
+        <span class="visual-badge">校园外卖</span>
+        <h3>热食现做，送达更快一步</h3>
+        <p>覆盖北洋园与周边商圈多家合作门店，支持在线下单、实时配送追踪与便捷售后。</p>
+        <ul class="visual-points">
+          <li>12 家精选门店，涵盖简餐、茶饮、烧烤与烘焙</li>
+          <li>下单支持钱包余额、红包与积分抵扣</li>
+          <li>顾客、商家、骑手多端协同履约</li>
+        </ul>
+      </div>
+    </aside>
+
     <section class="auth-card">
       <header class="card-head">
-        <span class="card-emoji">🍜</span>
-        <h2>欢迎回来</h2>
-        <p class="card-tip">登录后开始点单</p>
+        <h2>账号登录</h2>
+        <p class="card-tip">{{ currentRoleDesc() }}</p>
       </header>
+
+      <div class="field">
+        <label for="login-role">登录身份</label>
+        <div class="role-tabs" role="tablist" aria-label="选择登录身份">
+          <button
+            v-for="item in ROLES"
+            :key="item.value"
+            type="button"
+            role="tab"
+            class="role-tab"
+            :class="{ active: form.role === item.value }"
+            :aria-selected="form.role === item.value"
+            @click="form.role = item.value"
+          >{{ item.label }}</button>
+        </div>
+        <select
+          id="login-role"
+          v-model="form.role"
+          data-testid="login-role"
+          class="sr-only"
+          tabindex="-1"
+        >
+          <option value="CUSTOMER">我是顾客</option>
+          <option value="MERCHANT">我是商家</option>
+          <option value="ADMIN">我是管理员</option>
+          <option value="RIDER">我是骑手</option>
+        </select>
+      </div>
 
       <div class="field">
         <label for="login-account">账号</label>
@@ -52,7 +105,8 @@ async function submit() {
           v-model="form.account"
           data-testid="login-account"
           class="auth-input"
-          placeholder="手机号或用户名"
+          size="large"
+          placeholder="请输入手机号或用户名"
           @keyup.enter="submit"
         />
       </div>
@@ -65,25 +119,11 @@ async function submit() {
           type="password"
           data-testid="login-password"
           class="auth-input"
-          placeholder="请输入密码"
+          size="large"
+          placeholder="请输入登录密码"
           show-password
           @keyup.enter="submit"
         />
-      </div>
-
-      <div class="field">
-        <label for="login-role">登录身份</label>
-        <select
-          id="login-role"
-          v-model="form.role"
-          data-testid="login-role"
-          style="width:100%;border:1px solid #dcdfe6;border-radius:8px;padding:0.55rem 0.75rem;background:#fff;color:#2b2b2b;font-size:0.95rem;"
-        >
-          <option value="CUSTOMER">我是顾客</option>
-          <option value="MERCHANT">我是商家</option>
-          <option value="ADMIN">我是管理员</option>
-          <option value="RIDER">我是骑手</option>
-        </select>
       </div>
 
       <p v-if="errorMessage" data-testid="login-error" role="alert" class="form-error">
@@ -97,56 +137,139 @@ async function submit() {
         :disabled="submitting"
         @click="submit"
       >
-        {{ submitting ? '登录中…' : '登录' }}
+        {{ submitting ? '登录中…' : '立即登录' }}
       </el-button>
 
-      <p class="switch-line">
-        还没有账号？<RouterLink to="/register">去注册</RouterLink>
-      </p>
+      <div class="switch-row">
+        <span>还没有账号？</span>
+        <RouterLink to="/register">立即注册</RouterLink>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.auth-page {
-  max-width: 27rem;
+.auth-shell {
+  max-width: 56rem;
   margin: 1.5rem auto 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: #ffffff;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07);
 }
-.auth-card {
-  background: #fff;
-  border-radius: var(--card-radius);
-  border-top: 5px solid var(--el-color-primary);
-  padding: 2rem 1.9rem 1.5rem;
+.auth-visual {
+  position: relative;
+  min-height: 29rem;
+  background: #22140c;
+  color: #ffffff;
+  display: flex;
+  align-items: flex-end;
+}
+.visual-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.visual-overlay {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 2rem 1.8rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+  justify-content: flex-end;
+  gap: 0.7rem;
+  background: linear-gradient(180deg, rgba(18, 12, 8, 0.18) 0%, rgba(18, 12, 8, 0.78) 55%, rgba(18, 12, 8, 0.92) 100%);
 }
-.card-head {
-  text-align: center;
-  margin-bottom: 0.25rem;
+.visual-badge {
+  align-self: flex-start;
+  background: var(--brand-gold);
+  color: #241600;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
 }
-.card-emoji {
-  display: block;
-  font-size: 2.3rem;
+.visual-overlay h3 {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.3;
+  color: #ffffff;
+  font-weight: 600;
+}
+.visual-overlay p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: rgba(255, 248, 240, 0.86);
+}
+.visual-points {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: rgba(255, 248, 240, 0.8);
+}
+
+.auth-card {
+  padding: 2.2rem 2.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.05rem;
 }
 .card-head h2 {
-  margin: 0.25rem 0 0;
-  font-size: 1.45rem;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
 }
 .card-tip {
-  margin: 0.25rem 0 0;
-  color: #b0b0b0;
-  font-size: 0.85rem;
+  margin: 0.3rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.84rem;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.42rem;
 }
 .field label {
-  font-size: 0.85rem;
-  color: #666;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.role-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  background: #f3f5f8;
+  padding: 0.28rem;
+  border-radius: 10px;
+}
+.role-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 500;
+  padding: 0.44rem 0.25rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.role-tab.active {
+  background: #ffffff;
+  color: var(--brand-primary);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 .auth-input,
 .auth-input :deep(.el-input) {
@@ -154,25 +277,48 @@ async function submit() {
 }
 .form-error {
   margin: 0;
-  color: #e34d1c;
-  font-size: 0.9rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: #fff3f0;
+  border: 1px solid #ffd5cc;
+  color: #cf341c;
+  font-size: 0.84rem;
 }
 .submit-btn {
   width: 100%;
-  height: 42px;
-  font-size: 1rem;
+  height: 44px;
+  font-size: 0.96rem;
   margin-top: 0.25rem;
 }
-.switch-line {
+.switch-row {
   text-align: center;
-  margin: 0.5rem 0 0;
-  color: #b0b0b0;
-  font-size: 0.9rem;
+  margin-top: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
 }
-.switch-line a {
-  color: var(--el-color-primary);
+.switch-row a {
+  color: var(--brand-primary);
   text-decoration: none;
   font-weight: 600;
 }
-@media (max-width: 520px) { .auth-page { margin: 1rem auto; } .auth-card { padding: 1.4rem 1.1rem; } }
+.switch-row a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 780px) {
+  .auth-shell {
+    grid-template-columns: 1fr;
+    max-width: 28rem;
+  }
+  .auth-visual {
+    display: none;
+  }
+  .auth-card {
+    padding: 1.75rem 1.4rem;
+  }
+}
 </style>

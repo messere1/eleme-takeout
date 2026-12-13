@@ -256,8 +256,8 @@ onMounted(async () => {
     <div class="shop-topbar">
       <button class="back-home" data-testid="shop-back" @click="goBack">← 返回店铺列表</button>
       <div v-if="shop" class="topbar-actions">
-        <RouterLink to="/coupons" class="topbar-link">🧧 领神券</RouterLink>
-        <RouterLink :to="`/shops/${shopId}/reviews`" class="topbar-link">💬 评价</RouterLink>
+        <RouterLink to="/coupons" class="topbar-link">红包卡券</RouterLink>
+        <RouterLink :to="`/shops/${shopId}/reviews`" class="topbar-link">查看评价</RouterLink>
       </div>
     </div>
 
@@ -300,20 +300,20 @@ onMounted(async () => {
               </span>
             </div>
 
-            <p data-testid="shop-notice" class="shop-notice">📢 {{ shop.notice || '欢迎光临，现点现做热乎送达' }}</p>
+            <p data-testid="shop-notice" class="shop-notice">公告：{{ shop.notice || '欢迎光临，现点现做' }}</p>
 
             <div class="shop-sub-meta">
               <p
                 v-if="shop.openingTime && shop.closingTime"
                 data-testid="shop-hours"
                 class="shop-hours"
-              >🕒 营业时间 {{ fmtClock(shop.openingTime) }}–{{ fmtClock(shop.closingTime) }}</p>
-              <span v-if="shop.shopAddress" class="shop-addr-pill">📍 {{ shop.shopAddress }}</span>
+              >营业时间 {{ fmtClock(shop.openingTime) }}–{{ fmtClock(shop.closingTime) }}</p>
+              <span v-if="shop.shopAddress" class="shop-addr-pill">{{ shop.shopAddress }}</span>
             </div>
 
             <div class="shop-coupon-strip">
               <span v-for="p in shopMeta.promos" :key="p" class="coupon-pill">{{ p }}</span>
-              <RouterLink to="/coupons" class="coupon-more">领门店神券 ›</RouterLink>
+              <RouterLink to="/coupons" class="coupon-more">领券 ›</RouterLink>
             </div>
           </div>
         </header>
@@ -436,8 +436,8 @@ onMounted(async () => {
           <strong>{{ shop.notice || '现点现做，感谢支持' }}</strong>
         </div>
         <div class="info-row">
-          <span>服务保障</span>
-          <strong>食安险保障 · 支持 V2.0 钱包/积分抵现/极速退款</strong>
+          <span>服务说明</span>
+          <strong>支持在线支付、红包抵扣与订单售后退款</strong>
         </div>
       </div>
 
@@ -750,7 +750,7 @@ onMounted(async () => {
   align-items: stretch;
 }
 .cat-rail {
-  width: 6.8rem;
+  width: 7.5rem;
   flex-shrink: 0;
   height: 62vh;
   position: sticky;
@@ -768,12 +768,13 @@ onMounted(async () => {
   border: none;
   border-left: 3px solid transparent;
   background: transparent;
-  padding: 0.65rem 0.45rem;
+  padding: 0.62rem 0.5rem;
   border-radius: 10px;
   cursor: pointer;
   color: var(--text-secondary);
   font-size: 0.84rem;
   font-weight: 500;
+  line-height: 1.35;
   transition: all 0.14s ease;
 }
 .cat-tab:hover {
@@ -782,16 +783,14 @@ onMounted(async () => {
 .cat-tab.active {
   background: #ffffff;
   border-left-color: #ff5500;
-  color: #ff4500;
-  font-weight: 800;
+  color: #e64500;
+  font-weight: 600;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 .rail-tab {
   width: 100%;
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: break-word;
 }
 .prod-scroll {
   flex: 1;
@@ -921,8 +920,17 @@ onMounted(async () => {
 }
 .product-price {
   color: #ff3b00;
-  font-weight: 800;
-  font-size: 1.15rem;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 1.12rem;
+}
+.shop-head h2, .shop-brand-badge, .m-score, .store-tab.active, .cat-section-head h3, .product-name, .dish-badge {
+  font-weight: 600;
+}
+.m-score, .shop-metrics-row, .product-stats, .cart-total-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 .product-price em {
   font-style: normal;

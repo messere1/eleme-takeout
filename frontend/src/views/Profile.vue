@@ -122,18 +122,21 @@ onMounted(load)
 
 <style scoped>
 .profile-page {
-  max-width: 30rem;
-  margin: 1.5rem auto 2.5rem;
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.75rem 1.9rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  max-width: 34rem;
+  margin: 1rem auto 2.5rem;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.65rem 1.8rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 1rem;
 }
 .profile-page h2 {
   margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 .back-link {
   color: #888;

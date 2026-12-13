@@ -77,23 +77,25 @@ onMounted(async () => {
     <!-- 头像 + 昵称：页面最上面 -->
     <header class="me-header" data-testid="profile-header">
       <img v-if="avatar" class="me-avatar" :src="avatar" alt="头像" />
-      <span v-else class="me-avatar placeholder">👤</span>
+      <span v-else class="me-avatar placeholder" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff5500" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+      </span>
       <div class="me-id">
         <div class="me-name-row">
           <strong class="me-name" data-testid="profile-nickname-text">{{ nickname }}</strong>
-          <span class="vip-chip">V2.0 吃货会员</span>
+          <span class="vip-chip">普通会员</span>
         </div>
         <span class="me-phone" data-testid="profile-phone-text">{{ maskedPhone }}</span>
       </div>
       <RouterLink to="/profile/edit" class="me-edit" data-testid="profile-edit">设置</RouterLink>
     </header>
 
-    <!-- 超级吃货卡 / 积分黑金横幅 -->
+    <!-- 积分权益横幅 -->
     <RouterLink to="/points" class="me-banner" data-testid="profile-banner">
       <div>
-        <span class="banner-tag">超级吃货卡</span>
-        <strong>积分当钱花 · 天天领神券</strong>
-        <span>100 积分 = ¥1，下单可叠加抵现</span>
+        <span class="banner-tag">积分权益</span>
+        <strong>积分可抵现，下单享优惠</strong>
+        <span>每 100 积分可抵扣 ¥1，还可兑换满减红包</span>
       </div>
       <em>去看看 ›</em>
     </RouterLink>
@@ -435,6 +437,13 @@ onMounted(async () => {
 }
 .func-ico {
   font-size: 1.45rem;
+}
+.me-name, .vip-chip, .banner-tag, .card-head h3, .stat b, .wallet-cell b {
+  font-weight: 600;
+}
+.stat b, .wallet-cell b, .me-phone {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 .me-loading {
   text-align: center;

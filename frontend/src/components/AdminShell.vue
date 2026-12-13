@@ -53,16 +53,18 @@ const links = [
 }
 .admin-nav-link {
   text-decoration: none;
-  border: 1px solid #eee;
-  background: #fff;
+  border: 1px solid var(--border-line);
+  background: #ffffff;
   border-radius: 999px;
-  padding: 0.35rem 0.95rem;
-  color: #666;
-  font-size: 0.85rem;
+  padding: 0.38rem 1rem;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 500;
 }
 .admin-nav-link.router-link-active {
   background: var(--brand-gradient);
   border-color: transparent;
-  color: #fff;
+  color: #ffffff;
+  font-weight: 600;
 }
 </style>

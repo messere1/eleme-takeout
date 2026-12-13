@@ -33,7 +33,7 @@ onMounted(async () => {
     const data = await listCoupons({ page: 1, size: 100 })
     coupons.value = data?.items || []
   } catch (e) {
-    error.value = e?.message || '红包加载失败（V2 服务未启动？）'
+    error.value = e?.message || '红包加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
@@ -98,7 +98,7 @@ function use(coupon) {
       </li>
     </ul>
     <div v-else class="cp-empty" data-testid="coupons-empty">
-      {{ activeTab === 'UNUSED' ? '还没有可用红包，去积分商城兑换吧' : '这里空空如也' }}
+      {{ activeTab === 'UNUSED' ? '暂无可用红包，可前往积分商城兑换' : '暂无记录' }}
       <RouterLink v-if="activeTab === 'UNUSED'" to="/points" class="go-points">去积分商城 ›</RouterLink>
     </div>
   </section>
