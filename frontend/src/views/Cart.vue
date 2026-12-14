@@ -284,7 +284,7 @@ onMounted(() => {
 
     <div v-else data-testid="cart-empty" class="cart-empty">
       <p>购物车是空的</p>
-      <RouterLink to="/shops/1">去逛逛</RouterLink>
+      <RouterLink to="/" class="go-home-btn">去逛逛</RouterLink>
     </div>
   </section>
 </template>
@@ -498,4 +498,10 @@ onMounted(() => {
     justify-content: flex-end;
   }
 }
+.cart-page { border: 1px solid var(--border-soft); box-shadow: var(--shadow-card); border-radius: 16px; }
+.cart-page h2 { letter-spacing: -.01em; margin-top: 0; font-weight: 600; }
+.cart-item { border: 1px solid #eff0f4; border-radius: 12px; background: #fafbfc; }
+.cart-price, .cart-total { color: #ff3b00; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 700; }
+.checkout-btn:not(:disabled) { background: var(--brand-gradient); color: #ffffff; }
+.go-home-btn { display: inline-block; margin-top: 0.6rem; padding: 0.48rem 1.35rem; border-radius: 999px; background: var(--brand-gradient); color: #ffffff !important; text-decoration: none; font-weight: 600; }
 </style>

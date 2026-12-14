@@ -5,11 +5,18 @@ import { login as apiLogin, register as apiRegister } from '@/api/auth'
 import { registerMerchant, listBusinessCategories } from '@/api/merchant'
 import { registerRider } from '@/api/rider'
 import { session } from '@/utils/session'
+import { foodPhoto } from '@/utils/foodPhotos'
 
 const router = useRouter()
 
 const PHONE_RE = /^1[3-9]\d{9}$/
 const PASSWORD_RE = /^(?=.*[A-Za-z])(?=.*\d).{8,64}$/
+
+const ROLES = [
+  { value: 'CUSTOMER', label: '顾客', desc: '注册后即可下单点餐，享受满减与积分' },
+  { value: 'MERCHANT', label: '商家', desc: '开店入驻，快速上线菜单并接收订单' },
+  { value: 'RIDER', label: '骑手', desc: '加入配送团队，灵活接单配送' },
+]
 
 const form = reactive({
   role: 'CUSTOMER',
@@ -24,6 +31,10 @@ const form = reactive({
 const businessCategories = ref([])
 const errorMessage = ref('')
 const submitting = ref(false)
+
+function currentRoleDesc() {
+  return ROLES.find((r) => r.value === form.role)?.desc || '注册成功后将自动登录'
+}
 
 function invalidMessage() {
   if (!PHONE_RE.test(form.phone.trim())) return '手机号格式不正确'
@@ -43,9 +54,7 @@ function invalidMessage() {
   return ''
 }
 
-
 const HOME_BY_ROLE = { MERCHANT: '/merchant', ADMIN: '/admin', RIDER: '/rider' }
-const CARD_EMOJI = { CUSTOMER: '🍜', MERCHANT: '🏪', RIDER: '🛵' }
 
 async function autoLogin(phone, password, role) {
   const data = await apiLogin({ account: phone, password, role })
@@ -86,7 +95,6 @@ async function submit() {
         businessScope: form.businessScope.trim(),
       })
     }
-    //注册成功后自动登录
     await autoLogin(phone, password, form.role)
   } catch (error) {
     errorMessage.value = error?.message || '注册失败，请稍后重试'
@@ -96,27 +104,56 @@ async function submit() {
 }
 
 onMounted(async () => {
-  try { businessCategories.value = await listBusinessCategories() }
-  catch { businessCategories.value = ['中式快餐','西式简餐','奶茶甜品','烧烤夜宵','日韩料理','地方菜系'].map(name => ({ name })) }
+  try {
+    businessCategories.value = await listBusinessCategories()
+  } catch {
+    businessCategories.value = ['快餐便当', '小吃炸物', '奶茶饮品', '汉堡披萨', '日韩料理', '烧烤夜宵', '甜品烘焙', '健康轻食'].map((name) => ({ name }))
+  }
 })
 </script>
 
 <template>
-  <div class="auth-page">
+  <div class="auth-shell">
+    <aside class="auth-visual" aria-hidden="true">
+      <img :src="foodPhoto('fruit-tea')" alt="" class="visual-img" />
+      <div class="visual-overlay">
+        <span class="visual-badge">新用户注册</span>
+        <h3>一分钟完成注册，开启便捷点餐</h3>
+        <p>注册完成后系统将自动为您登录并跳转至对应工作台。</p>
+        <ul class="visual-points">
+          <li>顾客端：浏览周边门店、在线下单与实时评价</li>
+          <li>商家端：自助管理菜单库存、快速接单与售后处理</li>
+          <li>骑手端：查看附近待配送订单，一键接单送达</li>
+        </ul>
+      </div>
+    </aside>
+
     <section class="auth-card">
       <header class="card-head">
-        <span class="card-emoji">{{ CARD_EMOJI[form.role] || '🍜' }}</span>
-        <h2>注册</h2>
-        <p class="card-tip">注册成功后将自动登录</p>
+        <h2>创建账号</h2>
+        <p class="card-tip">{{ currentRoleDesc() }}</p>
       </header>
 
       <div class="field">
         <label for="register-role">注册身份</label>
+        <div class="role-tabs" role="tablist" aria-label="选择注册身份">
+          <button
+            v-for="item in ROLES"
+            :key="item.value"
+            type="button"
+            role="tab"
+            class="role-tab"
+            :class="{ active: form.role === item.value }"
+            :aria-selected="form.role === item.value"
+            @click="form.role = item.value"
+          >{{ item.label }}</button>
+        </div>
         <select
           id="register-role"
           v-model="form.role"
           data-testid="register-role"
-          class="role-select"
+          class="sr-only"
+          tabindex="-1"
         >
           <option value="CUSTOMER">我是顾客</option>
           <option value="MERCHANT">我是商家</option>
@@ -132,6 +169,7 @@ onMounted(async () => {
             v-model="form.username"
             data-testid="register-username"
             class="auth-input"
+            size="large"
             placeholder="3~30 个字符"
             maxlength="30"
           />
@@ -145,6 +183,7 @@ onMounted(async () => {
             v-model="form.riderName"
             data-testid="register-rider-name"
             class="auth-input"
+            size="large"
             placeholder="2~50 个字符"
             maxlength="50"
           />
@@ -158,6 +197,7 @@ onMounted(async () => {
             v-model="form.merchantName"
             data-testid="register-merchant-name"
             class="auth-input"
+            size="large"
             placeholder="最多 50 字"
             maxlength="50"
           />
@@ -171,20 +211,22 @@ onMounted(async () => {
           v-model="form.phone"
           data-testid="register-phone"
           class="auth-input"
+          size="large"
           placeholder="11 位手机号"
           maxlength="11"
         />
       </div>
 
       <div class="field">
-        <label for="register-password">密码</label>
+        <label for="register-password">登录密码</label>
         <el-input
           id="register-password"
           v-model="form.password"
           type="password"
           data-testid="register-password"
           class="auth-input"
-          placeholder="8~64 位，含字母和数字"
+          size="large"
+          placeholder="8~64 位，须包含字母和数字"
           show-password
         />
       </div>
@@ -197,8 +239,9 @@ onMounted(async () => {
             v-model="form.businessScope"
             data-testid="register-scope"
             class="auth-input"
+            size="large"
             list="merchant-scope-list"
-            placeholder="选择或输入自定义类别，如：中式快餐"
+            placeholder="选择或输入经营类别，如：快餐便当"
             maxlength="100"
           />
           <datalist id="merchant-scope-list">
@@ -207,8 +250,15 @@ onMounted(async () => {
         </div>
         <div class="field">
           <label for="register-shop-address">店铺地址</label>
-          <el-input id="register-shop-address" v-model="form.shopAddress" data-testid="register-shop-address"
-            class="auth-input" placeholder="请输入完整店铺地址" maxlength="255" />
+          <el-input
+            id="register-shop-address"
+            v-model="form.shopAddress"
+            data-testid="register-shop-address"
+            class="auth-input"
+            size="large"
+            placeholder="请输入完整门店地址"
+            maxlength="255"
+          />
         </div>
       </template>
 
@@ -223,65 +273,139 @@ onMounted(async () => {
         :disabled="submitting"
         @click="submit"
       >
-        {{ submitting ? '注册中…' : '注册' }}
+        {{ submitting ? '注册中…' : '注册并登录' }}
       </el-button>
 
-      <p class="switch-line">
-        已有账号？<RouterLink to="/login">去登录</RouterLink>
-      </p>
+      <div class="switch-row">
+        <span>已有账号？</span>
+        <RouterLink to="/login">返回登录</RouterLink>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.auth-page {
-  max-width: 27rem;
+.auth-shell {
+  max-width: 56rem;
   margin: 1.5rem auto 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: #ffffff;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07);
 }
-.auth-card {
-  background: #fff;
-  border-radius: var(--card-radius);
-  border-top: 5px solid var(--el-color-primary);
-  padding: 2rem 1.9rem 1.5rem;
+.auth-visual {
+  position: relative;
+  min-height: 31rem;
+  background: #22140c;
+  color: #ffffff;
+  display: flex;
+  align-items: flex-end;
+}
+.visual-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.visual-overlay {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 2rem 1.8rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+  justify-content: flex-end;
+  gap: 0.7rem;
+  background: linear-gradient(180deg, rgba(18, 12, 8, 0.16) 0%, rgba(18, 12, 8, 0.76) 55%, rgba(18, 12, 8, 0.92) 100%);
 }
-.card-head {
-  text-align: center;
-  margin-bottom: 0.25rem;
+.visual-badge {
+  align-self: flex-start;
+  background: var(--brand-gold);
+  color: #241600;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
 }
-.card-emoji {
-  display: block;
-  font-size: 2.3rem;
+.visual-overlay h3 {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.3;
+  color: #ffffff;
+  font-weight: 600;
+}
+.visual-overlay p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: rgba(255, 248, 240, 0.86);
+}
+.visual-points {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: rgba(255, 248, 240, 0.8);
+}
+
+.auth-card {
+  padding: 2rem 2.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.95rem;
 }
 .card-head h2 {
-  margin: 0.25rem 0 0;
-  font-size: 1.45rem;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
 }
 .card-tip {
-  margin: 0.25rem 0 0;
-  color: #b0b0b0;
-  font-size: 0.85rem;
+  margin: 0.3rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.84rem;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.38rem;
 }
 .field label {
-  font-size: 0.85rem;
-  color: #666;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
-.role-select {
-  width: 100%;
-  border: 1px solid #dcdfe6;
+.role-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  background: #f3f5f8;
+  padding: 0.28rem;
+  border-radius: 10px;
+}
+.role-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 500;
+  padding: 0.44rem 0.25rem;
   border-radius: 8px;
-  padding: 0.55rem 0.75rem;
-  background: #fff;
-  color: #2b2b2b;
-  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.role-tab.active {
+  background: #ffffff;
+  color: var(--brand-primary);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 .auth-input,
 .auth-input :deep(.el-input) {
@@ -289,25 +413,48 @@ onMounted(async () => {
 }
 .form-error {
   margin: 0;
-  color: #e34d1c;
-  font-size: 0.9rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: #fff3f0;
+  border: 1px solid #ffd5cc;
+  color: #cf341c;
+  font-size: 0.84rem;
 }
 .submit-btn {
   width: 100%;
-  height: 42px;
-  font-size: 1rem;
-  margin-top: 0.25rem;
+  height: 44px;
+  font-size: 0.96rem;
+  margin-top: 0.2rem;
 }
-.switch-line {
+.switch-row {
   text-align: center;
-  margin: 0.5rem 0 0;
-  color: #b0b0b0;
-  font-size: 0.9rem;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
 }
-.switch-line a {
-  color: var(--el-color-primary);
+.switch-row a {
+  color: var(--brand-primary);
   text-decoration: none;
   font-weight: 600;
 }
-@media (max-width: 520px) { .auth-page { margin: 1rem auto; } .auth-card { padding: 1.4rem 1.1rem; } }
+.switch-row a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 780px) {
+  .auth-shell {
+    grid-template-columns: 1fr;
+    max-width: 28rem;
+  }
+  .auth-visual {
+    display: none;
+  }
+  .auth-card {
+    padding: 1.75rem 1.4rem;
+  }
+}
 </style>

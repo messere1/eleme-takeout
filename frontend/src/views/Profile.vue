@@ -54,6 +54,7 @@ onMounted(load)
 
 <template>
   <section class="profile-page">
+    <RouterLink to="/profile" class="back-link" data-testid="profile-back">← 返回我的</RouterLink>
     <h2>个人资料</h2>
     <p v-if="username" class="account-line">账号：{{ username }}</p>
 
@@ -121,23 +122,52 @@ onMounted(load)
 
 <style scoped>
 .profile-page {
-  max-width: 30rem;
-  margin: 1.5rem auto 2.5rem;
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.75rem 1.9rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  max-width: 34rem;
+  margin: 1rem auto 2.5rem;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.65rem 1.8rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 1rem;
 }
 .profile-page h2 {
   margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.back-link {
+  color: #888;
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+.back-link:hover {
+  color: var(--brand, #f60);
 }
 .account-line {
   margin: 0;
   color: #999;
   font-size: 0.85rem;
+}
+.v2-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.v2-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 12px;
+  padding: 0.7rem 0.4rem;
+  background: #fff6f2;
+  color: #ff5a1f;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 .field {
   display: flex;
