@@ -31,7 +31,7 @@ import ShopReviews from '@/views/ShopReviews.vue'
 import MerchantReviews from '@/views/MerchantReviews.vue'
 import Messages from '@/views/Messages.vue'
 import ChatRoom from '@/views/ChatRoom.vue'
-import { session } from '@/utils/session'
+import { resolveNavigation } from './guard'
 
 const routes = [
   { path: '/', name: 'home', component: Home },
@@ -79,32 +79,6 @@ const router = createRouter({
   routes,
 })
 
-const CUSTOMER_ONLY = new Set(['/cart', '/orders', '/profile', '/profile/edit', '/wallet', '/points', '/refunds', '/coupons'])
-router.beforeEach((to) => {
-  const auth = session.load()
-  const role = auth?.role || ''
-  if (
-    CUSTOMER_ONLY.has(to.path)
-    || to.path.startsWith('/orders/')
-    || to.path === '/messages'
-    || to.path.startsWith('/messages/')
-  ) {
-    if (!auth) return { path: '/login' }
-    if (role !== 'CUSTOMER') return { path: '/' }
-  }
-  if (to.path.startsWith('/merchant')) {
-    if (role !== 'MERCHANT') return { path: '/login' }
-  }
-  if (to.path.startsWith('/admin')) {
-    if (role !== 'ADMIN') return { path: '/login' }
-  }
-  if (to.path.startsWith('/rider')) {
-    if (role !== 'RIDER') return { path: '/login' }
-  }
-  if (role === 'MERCHANT' && !to.path.startsWith('/merchant') && to.path !== '/login') return { path: '/merchant' }
-  if (role === 'ADMIN' && !to.path.startsWith('/admin') && to.path !== '/login') return { path: '/admin' }
-  if (role === 'RIDER' && !to.path.startsWith('/rider') && to.path !== '/login') return { path: '/rider' }
-  return true
-})
+router.beforeEach((to) => resolveNavigation(to))
 
 export default router

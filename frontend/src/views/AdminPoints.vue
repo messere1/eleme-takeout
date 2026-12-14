@@ -13,6 +13,7 @@ import {
   updateMallItem,
   updatePointRule,
 } from '@/api/v2/points'
+import { formatDateTime } from '@/utils/format'
 
 const CHANNELS = {
   EARN: [
@@ -51,9 +52,7 @@ const itemError = ref('')
 const itemOk = ref('')
 const editing = ref({})
 
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
-}
+const fmtTime = (value) => formatDateTime(value, '—')
 
 function cfgSummary(rule) {
   const cfg = rule.config || {}

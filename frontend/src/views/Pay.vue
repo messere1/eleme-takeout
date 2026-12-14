@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, payOrder } from '@/api/order'
 import { listCoupons, useCoupon } from '@/api/v2/coupons'
+import { secondsUntil, useNow } from '@/composables/useNow'
+import { formatDuration, formatMoney } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,24 +15,19 @@ const message = ref('')
 const paying = ref(false)
 const coupons = ref([])
 const selectedCouponId = ref('')
-const now = ref(Date.now())
-let timer
+const { now } = useNow(1000)
 
-const hasDeadline = computed(()=>!!order.value?.paymentDeadline)
+const hasDeadline = computed(() => Boolean(order.value?.paymentDeadline))
+const remaining = computed(() => (
+  hasDeadline.value ? secondsUntil(order.value.paymentDeadline, now.value) : null
+))
+const countdown = computed(() => (remaining.value === null ? '' : formatDuration(remaining.value)))
+const expired = computed(() => hasDeadline.value && remaining.value === 0)
 
-const remaining = computed(()=>{
-  if(!hasDeadline.value) return null
-  return Math.max(0,Math.floor((new Date(order.value.paymentDeadline).getTime()-now.value)/1000))
+// 到点后把本地状态标成已取消，与倒计时展示保持一致。
+watch(expired, (isExpired) => {
+  if (isExpired && order.value) order.value.status = 'CANCELLED'
 })
-const countdown = computed(()=>{
-  if(remaining.value===null) return ''
-  return `${String(Math.floor(remaining.value/60)).padStart(2,'0')}:${String(remaining.value%60).padStart(2,'0')}`
-})
-const expired = computed(()=>hasDeadline.value && remaining.value===0)
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
 
 const selectedCoupon = computed(() => coupons.value.find((c) => c.couponId === selectedCouponId.value) || null)
 const discount = computed(() => {
@@ -54,12 +51,10 @@ onMounted(async () => {
   try {
     order.value = await getOrder(orderId)
     await loadCoupons()
-    timer=setInterval(()=>{now.value=Date.now();if(expired.value){clearInterval(timer);order.value.status='CANCELLED'}},1000)
   } catch (error) {
     message.value = '无法加载订单：' + (error?.message || '请稍后重试')
   }
 })
-onBeforeUnmount(()=>clearInterval(timer))
 
 async function pay() {
   if (paying.value) return
@@ -90,7 +85,7 @@ async function pay() {
         <p class="order-no">订单号：{{ order.orderNo }}</p>
         <div class="amount">
           <span>订单金额</span>
-          <strong>¥{{ fmt(order.totalAmount) }}</strong>
+          <strong>¥{{ formatMoney(order.totalAmount) }}</strong>
         </div>
 
         <div v-if="coupons.length" class="coupon-block" data-testid="pay-coupons">
@@ -115,12 +110,12 @@ async function pay() {
         </div>
 
         <div v-if="discount > 0" class="discount-line" data-testid="pay-discount">
-          <span>红包抵扣</span><span>-¥{{ fmt(discount) }}</span>
+          <span>红包抵扣</span><span>-¥{{ formatMoney(discount) }}</span>
         </div>
 
         <div class="amount payable">
           <span>实付金额</span>
-          <strong data-testid="pay-amount">¥{{ fmt(payable) }}</strong>
+          <strong data-testid="pay-amount">¥{{ formatMoney(payable) }}</strong>
         </div>
         <p class="tip">
           <template v-if="hasDeadline">请在 {{ countdown }} 内完成支付，超时订单将自动取消并回补库存</template>

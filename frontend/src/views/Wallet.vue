@@ -6,6 +6,12 @@ import { useRouter } from 'vue-router'
 import { describeError, fieldErrorsOf } from '@/api/v2/client'
 import { getMyWallet, listTransactions, recharge, repay, transfer, withdraw } from '@/api/v2/wallet'
 import { isPositiveMoney } from '@/utils/money'
+import { formatDateTime, formatMoney } from '@/utils/format'
+import { WALLET_PANEL_CONFIG } from '@/domain/wallet'
+import { usePagedList } from '@/composables/usePagedList'
+import WalletActionPanel from '@/components/wallet/WalletActionPanel.vue'
+import WalletResult from '@/components/wallet/WalletResult.vue'
+import WalletTransactionList from '@/components/wallet/WalletTransactionList.vue'
 
 const PAGE_SIZE = 10
 const router = useRouter()
@@ -19,13 +25,19 @@ const wallet = ref(null)
 const walletError = ref('')
 const walletLoading = ref(false)
 
-const transactions = ref([])
-const page = ref(1)
-const totalPages = ref(1)
-const total = ref(0)
 const type = ref('')
-const txnError = ref('')
-const txnLoading = ref(false)
+const {
+  items: transactions,
+  page,
+  totalPages,
+  total,
+  loading: txnLoading,
+  error: txnError,
+  load: loadTransactions,
+} = usePagedList(
+  ({ page: nextPage, size, filter }) => listTransactions({ type: filter || undefined, page: nextPage, size }),
+  { pageSize: PAGE_SIZE, errorText: describeError, getFilter: () => type.value },
+)
 
 const panel = ref('') // recharge | withdraw | transfer | repay
 const amount = ref('')
@@ -36,44 +48,18 @@ const fieldErrors = ref({})
 const result = ref(null)
 const resultTitle = ref('')
 
-const TXN_TYPES = [
-  ['', '全部类型'],
-  ['RECHARGE', '充值'],
-  ['BONUS', '充值返利'],
-  ['WITHDRAWAL', '提现'],
-  ['WITHDRAWAL_REVERSAL', '提现退回'],
-  ['TRANSFER', '转账'],
-  ['ORDER_PAYMENT', '订单支付'],
-  ['SETTLEMENT_RELEASE', '结算解冻'],
-  ['REFUND', '退款'],
-  ['REPAYMENT', '还款'],
-  ['INTEREST', '利息'],
-]
-const TXN_TEXT = Object.fromEntries(TXN_TYPES.filter(([key]) => key))
-const STATUS_TEXT = { PENDING: '处理中', SUCCEEDED: '成功', FAILED: '失败' }
-const PANEL_TITLE = { recharge: '充值', withdraw: '提现', transfer: '转账', repay: '还款' }
+// 资金操作策略表：面板 key -> 提交函数（新增操作只需登记一条）。
+const SUBMIT_ACTIONS = {
+  recharge: (amountText) => recharge({ amount: amountText }),
+  withdraw: (amountText) => withdraw({ amount: amountText }),
+  transfer: (amountText, walletId) => transfer({ recipientWalletId: Number(walletId), amount: amountText }),
+  repay: (amountText) => repay({ amount: amountText }),
+}
 
 const restricted = computed(() => wallet.value?.status === 'RESTRICTED')
 const hasDebt = computed(
   () => Number(wallet.value?.creditUsed || 0) > 0 || Number(wallet.value?.interestDue || 0) > 0,
 )
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
-}
-
-function fmtInt(value) {
-  return String(Number(value) || 0)
-}
-
-// 流入/流出按钱包两侧判断：本钱包是 from 即支出。
-function isOutflow(txn) {
-  return Boolean(wallet.value && txn.fromWalletId === wallet.value.walletId)
-}
 
 async function loadWallet() {
   walletLoading.value = true
@@ -85,23 +71,6 @@ async function loadWallet() {
     walletError.value = describeError(error)
   } finally {
     walletLoading.value = false
-  }
-}
-
-async function loadTransactions(nextPage = page.value) {
-  txnLoading.value = true
-  txnError.value = ''
-  try {
-    const data = await listTransactions({ type: type.value || undefined, page: nextPage, size: PAGE_SIZE })
-    transactions.value = data?.items || []
-    page.value = data?.page || nextPage
-    totalPages.value = Math.max(1, data?.totalPages || 1)
-    total.value = data?.total || transactions.value.length
-  } catch (error) {
-    transactions.value = []
-    txnError.value = describeError(error)
-  } finally {
-    txnLoading.value = false
   }
 }
 
@@ -138,26 +107,16 @@ async function submit() {
     formError.value = formBlockedReason.value
     return
   }
+  const action = SUBMIT_ACTIONS[panel.value]
+  if (!action) return
   submitting.value = true
   formError.value = ''
   fieldErrors.value = {}
   result.value = null
   const payloadAmount = amount.value.trim()
   try {
-    let data
-    if (panel.value === 'recharge') {
-      data = await recharge({ amount: payloadAmount })
-      resultTitle.value = '充值结果'
-    } else if (panel.value === 'withdraw') {
-      data = await withdraw({ amount: payloadAmount })
-      resultTitle.value = '提现受理结果'
-    } else if (panel.value === 'transfer') {
-      data = await transfer({ recipientWalletId: Number(recipientWalletId.value.trim()), amount: payloadAmount })
-      resultTitle.value = '转账结果'
-    } else {
-      data = await repay({ amount: payloadAmount })
-      resultTitle.value = '还款结果'
-    }
+    const data = await action(payloadAmount, recipientWalletId.value.trim())
+    resultTitle.value = WALLET_PANEL_CONFIG[panel.value]?.resultTitle || ''
     result.value = data
     amount.value = ''
     recipientWalletId.value = ''
@@ -179,10 +138,10 @@ onMounted(refreshAll)
     <header class="wallet-head">
       <div>
         <p class="eyebrow">我的钱包</p>
-        <p v-if="wallet" data-testid="wallet-balance" class="balance">¥{{ fmt(wallet.availableAmount) }}</p>
+        <p v-if="wallet" data-testid="wallet-balance" class="balance">¥{{ formatMoney(wallet.availableAmount) }}</p>
         <p v-else class="balance">—</p>
         <p class="balance-tip">
-          可用余额<span v-if="wallet">（含奖励金 ¥{{ fmt(wallet.bonusBalance) }}）</span>
+          可用余额<span v-if="wallet">（含奖励金 ¥{{ formatMoney(wallet.bonusBalance) }}）</span>
         </p>
       </div>
       <span
@@ -201,18 +160,18 @@ onMounted(refreshAll)
 
     <template v-if="wallet">
       <dl class="stat-grid">
-        <div class="stat"><dt>可提现</dt><dd data-testid="wallet-withdrawable">¥{{ fmt(wallet.withdrawableAmount) }}</dd></div>
-        <div class="stat"><dt>冻结</dt><dd data-testid="wallet-frozen">¥{{ fmt(wallet.frozenAmount) }}</dd></div>
-        <div class="stat"><dt>奖励金</dt><dd data-testid="wallet-bonus">¥{{ fmt(wallet.bonusBalance) }}</dd></div>
+        <div class="stat"><dt>可提现</dt><dd data-testid="wallet-withdrawable">¥{{ formatMoney(wallet.withdrawableAmount) }}</dd></div>
+        <div class="stat"><dt>冻结</dt><dd data-testid="wallet-frozen">¥{{ formatMoney(wallet.frozenAmount) }}</dd></div>
+        <div class="stat"><dt>奖励金</dt><dd data-testid="wallet-bonus">¥{{ formatMoney(wallet.bonusBalance) }}</dd></div>
         <div class="stat">
           <dt>授信额度</dt>
-          <dd data-testid="wallet-credit">¥{{ fmt(wallet.creditUsed) }} / ¥{{ fmt(wallet.creditLimit) }}</dd>
+          <dd data-testid="wallet-credit">¥{{ formatMoney(wallet.creditUsed) }} / ¥{{ formatMoney(wallet.creditLimit) }}</dd>
         </div>
       </dl>
 
       <p v-if="hasDebt" class="debt" data-testid="wallet-debt">
-        待还本金 ¥{{ fmt(wallet.creditUsed) }} · 待还利息 ¥{{ fmt(wallet.interestDue) }} ·
-        {{ wallet.nextDueAt ? `到期 ${fmtTime(wallet.nextDueAt)}` : '暂无到期时间' }}
+        待还本金 ¥{{ formatMoney(wallet.creditUsed) }} · 待还利息 ¥{{ formatMoney(wallet.interestDue) }} ·
+        {{ wallet.nextDueAt ? `到期 ${formatDateTime(wallet.nextDueAt, '—')}` : '暂无到期时间' }}
       </p>
       <p v-if="restricted" class="restricted-tip" data-testid="wallet-restricted-tip">
         钱包已被限制：可查询、还款与接收退款，暂不可充值、提现、转账或下单支付。
@@ -225,106 +184,35 @@ onMounted(refreshAll)
         <button data-testid="action-repay" :disabled="!hasDebt" @click="openPanel('repay')">还款</button>
       </div>
 
-      <form v-if="panel" class="panel" data-testid="wallet-panel" @submit.prevent="submit">
-        <h3>{{ PANEL_TITLE[panel] }}</h3>
+      <WalletActionPanel
+        v-if="panel"
+        v-model:amount="amount"
+        v-model:wallet-id="recipientWalletId"
+        :panel="panel"
+        :submitting="submitting"
+        :form-error="formError"
+        :field-errors="fieldErrors"
+        :can-submit="canSubmit"
+        @close="openPanel('')"
+        @submit="submit"
+      />
 
-        <label class="field">
-          <span>金额（元）</span>
-          <input
-            v-model="amount"
-            data-testid="wallet-amount"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="如 100.00"
-          />
-          <small v-if="fieldErrors.amount" class="field-error">{{ fieldErrors.amount }}</small>
-        </label>
-        <div class="chips">
-          <button v-for="v in ['50', '100', '200', '500']" :key="v" type="button" class="chip" @click="amount = v">{{ v }}</button>
-        </div>
-
-        <label v-if="panel === 'transfer'" class="field">
-          <span>收款钱包 ID</span>
-          <input v-model="recipientWalletId" data-testid="wallet-recipient" inputmode="numeric" placeholder="如 1002" />
-          <small v-if="fieldErrors.recipientWalletId" class="field-error">{{ fieldErrors.recipientWalletId }}</small>
-        </label>
-
-        <p v-if="panel === 'withdraw'" class="hint">手续费与奖励扣回以受理结果为准，净额 = 申请额 − 手续费 − 已消费奖励扣回。</p>
-        <p v-if="panel === 'recharge'" class="hint">模拟通道：充值达到门槛时一次性发放固定奖励。</p>
-
-        <p v-if="formError" class="form-error" data-testid="wallet-form-error">{{ formError }}</p>
-
-        <div class="panel-actions">
-          <button type="button" class="ghost" @click="openPanel('')">取消</button>
-          <button type="submit" class="primary" :disabled="!canSubmit" data-testid="wallet-submit">
-            {{ submitting ? '提交中…' : `${PANEL_TITLE[panel]}确认` }}
-          </button>
-        </div>
-      </form>
-
-      <section v-if="result" class="result" data-testid="wallet-result">
-        <h3>{{ resultTitle }}</h3>
-        <dl>
-          <template v-if="panel === 'recharge'">
-            <dt>充值金额</dt><dd>¥{{ fmt(result.amount) }}</dd>
-            <dt>返利金额</dt><dd data-testid="result-bonus">¥{{ fmt(result.bonusAmount) }}</dd>
-            <dt>实际入账</dt><dd>¥{{ fmt(result.creditedAmount) }}</dd>
-            <dt>规则版本</dt><dd>v{{ result.ruleVersion }}</dd>
-          </template>
-          <template v-else-if="panel === 'withdraw'">
-            <dt>申请金额</dt><dd>¥{{ fmt(result.amount) }}</dd>
-            <dt>手续费</dt><dd>¥{{ fmt(result.feeAmount) }}</dd>
-            <dt>奖励扣回</dt><dd>¥{{ fmt(result.bonusDeducted) }}</dd>
-            <dt>到账净额</dt><dd data-testid="result-net">¥{{ fmt(result.netAmount) }}</dd>
-            <dt>状态</dt><dd>{{ STATUS_TEXT[result.status] || result.status }}</dd>
-          </template>
-          <template v-else-if="panel === 'repay'">
-            <dt>冲抵利息</dt><dd>¥{{ fmt(result.interestPaid) }}</dd>
-            <dt>偿还本金</dt><dd>¥{{ fmt(result.principalPaid) }}</dd>
-            <dt>流水号</dt><dd>{{ result.transactionId }}</dd>
-          </template>
-          <template v-else>
-            <dt>金额</dt><dd>¥{{ fmt(result.amount) }}</dd>
-            <dt>收款钱包</dt><dd>{{ result.toWalletId }}</dd>
-            <dt>状态</dt><dd>{{ STATUS_TEXT[result.status] || result.status }}</dd>
-          </template>
-        </dl>
-      </section>
+      <WalletResult v-if="result" :panel="panel" :result="result" :title="resultTitle" />
     </template>
 
-    <section class="txns">
-      <div class="txns-head">
-        <h3>资金流水</h3>
-        <select v-model="type" data-testid="txn-type-filter" @change="loadTransactions(1)">
-          <option v-for="[key, label] in TXN_TYPES" :key="key || 'all'" :value="key">{{ label }}</option>
-        </select>
-      </div>
-
-      <p v-if="txnLoading" class="muted">流水加载中…</p>
-      <p v-else-if="txnError" class="error-box" data-testid="txn-error">{{ txnError }}</p>
-      <p v-else-if="!transactions.length" class="muted" data-testid="txn-empty">暂无资金流水</p>
-
-      <ul v-else class="txn-list">
-        <li v-for="txn in transactions" :key="txn.id" :data-testid="`txn-${txn.id}`" class="txn-row">
-          <div class="txn-main">
-            <span class="txn-type">{{ TXN_TEXT[txn.type] || txn.type }}</span>
-            <span class="txn-amount" :class="{ out: isOutflow(txn) }">
-              {{ isOutflow(txn) ? '−' : '+' }}¥{{ fmt(txn.amount) }}
-            </span>
-          </div>
-          <div class="txn-meta">
-            <span>{{ fmtTime(txn.createdAt) }}</span>
-            <span class="txn-status" :class="txn.status.toLowerCase()">{{ STATUS_TEXT[txn.status] || txn.status }}</span>
-          </div>
-        </li>
-      </ul>
-
-      <div v-if="totalPages > 1" class="pager">
-        <button :disabled="page <= 1 || txnLoading" data-testid="txn-prev" @click="loadTransactions(page - 1)">上一页</button>
-        <span data-testid="txn-page">第 {{ page }} / {{ totalPages }} 页（{{ total }} 笔）</span>
-        <button :disabled="page >= totalPages || txnLoading" data-testid="txn-next" @click="loadTransactions(page + 1)">下一页</button>
-      </div>
-    </section>
+    <WalletTransactionList
+      v-model:type="type"
+      :items="transactions"
+      :loading="txnLoading"
+      :error="txnError"
+      :page="page"
+      :total-pages="totalPages"
+      :total="total"
+      :wallet="wallet"
+      @filter-change="loadTransactions(1)"
+      @prev="loadTransactions(page - 1)"
+      @next="loadTransactions(page + 1)"
+    />
 
     <p v-if="!wallet && !walletLoading" class="muted">
       钱包接口未就绪时，这里只展示空态；后端部署后自动恢复。
@@ -436,197 +324,6 @@ onMounted(refreshAll)
   color: #c9c9c9;
   cursor: not-allowed;
 }
-.panel {
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1rem 1.2rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
-}
-.panel h3,
-.txns h3,
-.result h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.85rem;
-  color: #666;
-}
-.field input,
-.txns-head select {
-  border: 1px solid #eee;
-  border-radius: 10px;
-  padding: 0.55rem 0.7rem;
-  font: inherit;
-  color: #333;
-  background: #fff;
-}
-.field-error {
-  color: #d4380d;
-}
-.chips {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-.chip {
-  border: 1px solid #ffd9c2;
-  background: #fff6f0;
-  color: #ff5000;
-  border-radius: 999px;
-  padding: 0.25rem 0.8rem;
-  cursor: pointer;
-  font-size: 0.82rem;
-}
-.hint {
-  margin: 0;
-  font-size: 0.8rem;
-  color: #a07a55;
-}
-.form-error {
-  margin: 0;
-  color: #d4380d;
-  font-size: 0.85rem;
-}
-.panel-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.6rem;
-}
-.panel-actions button {
-  border-radius: 999px;
-  padding: 0.5rem 1.4rem;
-  font-weight: 700;
-  cursor: pointer;
-  border: none;
-}
-.primary {
-  background: var(--brand-gradient);
-  color: #fff;
-}
-.primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.ghost {
-  background: #f5f5f5;
-  color: #666;
-}
-.result {
-  background: #f6fff8;
-  border: 1px solid #d6efdc;
-  border-radius: var(--card-radius);
-  padding: 1rem 1.2rem;
-}
-.result dl {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  gap: 0.35rem 0.8rem;
-  margin: 0.6rem 0 0;
-  font-size: 0.88rem;
-}
-.result dt {
-  color: #7d8c82;
-}
-.result dd {
-  margin: 0;
-  color: #23582f;
-  font-weight: 600;
-  word-break: break-all;
-}
-.txns {
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1rem 1.2rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-.txns-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-.txn-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.txn-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px dashed #f0f0f0;
-}
-.txn-row:last-child {
-  border-bottom: none;
-}
-.txn-main,
-.txn-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-}
-.txn-type {
-  font-weight: 600;
-}
-.txn-amount {
-  color: #2f9e44;
-  font-weight: 700;
-}
-.txn-amount.out {
-  color: #333;
-}
-.txn-meta {
-  color: #aaa;
-  font-size: 0.8rem;
-}
-.txn-status {
-  border-radius: 999px;
-  padding: 0.05rem 0.5rem;
-  background: #f2f2f2;
-  color: #777;
-}
-.txn-status.succeeded {
-  background: #eaf7ee;
-  color: #2f9e44;
-}
-.txn-status.failed {
-  background: #fdecea;
-  color: #c62828;
-}
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  font-size: 0.85rem;
-  color: #888;
-}
-.pager button {
-  border: 1px solid #eee;
-  background: #fff;
-  border-radius: 999px;
-  padding: 0.3rem 0.9rem;
-  cursor: pointer;
-}
-.pager button:disabled {
-  color: #ccc;
-  cursor: not-allowed;
-}
 .muted {
   color: #aaa;
   text-align: center;
@@ -667,7 +364,6 @@ onMounted(refreshAll)
     gap: 0.7rem;
   }
 }
-
 .page-back {
   align-self: flex-start;
   border: none;

@@ -6,6 +6,7 @@ import AdminShell from '@/components/AdminShell.vue'
 import { describeError } from '@/api/v2/client'
 import { createWalletRule, listWalletRules, updateCreditPolicy, updateWalletStatus } from '@/api/v2/admin'
 import { isMoneyFormat, isPositiveMoney } from '@/utils/money'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 const rules = ref([])
 const rulesError = ref('')
@@ -28,13 +29,8 @@ const savingStatus = ref(false)
 
 const STATUS_TEXT = { ACTIVE: '正常', RESTRICTED: '受限' }
 
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
-}
+const fmt = formatMoney
+const fmtTime = (value) => formatDateTime(value, '—')
 
 function isInt(raw, min, max) {
   const text = String(raw).trim()

@@ -3,15 +3,12 @@
 import { onMounted, ref } from 'vue'
 import { describeError } from '@/api/v2/client'
 import { decideMerchantRefund, listMerchantRefunds } from '@/api/v2/refunds'
+import { refundStatusText } from '@/domain/refund'
+import { usePagedList } from '@/composables/usePagedList'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 const PAGE_SIZE = 10
-const items = ref([])
-const page = ref(1)
-const totalPages = ref(1)
-const total = ref(0)
 const status = ref('PENDING')
-const loading = ref(false)
-const loadError = ref('')
 const acting = ref(0)
 const message = ref('')
 
@@ -21,36 +18,19 @@ const STATUS_OPTIONS = [
   ['REJECTED', '已驳回'],
   ['', '全部'],
 ]
-const STATUS_TEXT = { PENDING: '处理中', APPROVED: '已通过', REJECTED: '已驳回', FAILED: '结算失败' }
 
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
-}
-
-async function load(nextPage = page.value) {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const data = await listMerchantRefunds({
-      status: status.value || undefined,
-      page: nextPage,
-      size: PAGE_SIZE,
-    })
-    items.value = data?.items || []
-    page.value = data?.page || nextPage
-    totalPages.value = Math.max(1, data?.totalPages || 1)
-    total.value = data?.total || items.value.length
-  } catch (error) {
-    items.value = []
-    loadError.value = describeError(error)
-  } finally {
-    loading.value = false
-  }
-}
+const {
+  items,
+  page,
+  totalPages,
+  total,
+  loading,
+  error: loadError,
+  load,
+} = usePagedList(
+  ({ page: nextPage, size, filter }) => listMerchantRefunds({ status: filter || undefined, page: nextPage, size }),
+  { pageSize: PAGE_SIZE, errorText: describeError, getFilter: () => status.value },
+)
 
 async function decide(refund, next) {
   if (acting.value) return
@@ -58,7 +38,7 @@ async function decide(refund, next) {
   message.value = ''
   try {
     const data = await decideMerchantRefund(refund.refundId, next)
-    message.value = `退款 #${refund.refundId} 已${next === 'APPROVED' ? '通过' : '驳回'}，钱包退回 ¥${fmt(data.walletRefundedAmount)}，积分退回 ${data.pointsReturned || 0}`
+    message.value = `退款 #${refund.refundId} 已${next === 'APPROVED' ? '通过' : '驳回'}，钱包退回 ¥${formatMoney(data.walletRefundedAmount)}，积分退回 ${data.pointsReturned || 0}`
     await load()
   } catch (error) {
     message.value = describeError(error)
@@ -92,11 +72,11 @@ onMounted(() => load(1))
       <li v-for="refund in items" :key="refund.refundId" :data-testid="`mrefund-${refund.refundId}`" class="row">
         <div class="row-main">
           <span>订单 #{{ refund.orderId }}</span>
-          <strong>¥{{ fmt(refund.amount) }}</strong>
+          <strong>¥{{ formatMoney(refund.amount) }}</strong>
         </div>
         <div class="row-meta">
-          <span class="badge" :class="String(refund.status).toLowerCase()">{{ STATUS_TEXT[refund.status] || refund.status }}</span>
-          <span>{{ fmtTime(refund.createdAt) }}</span>
+          <span class="badge" :class="String(refund.status).toLowerCase()">{{ refundStatusText(refund.status) }}</span>
+          <span>{{ formatDateTime(refund.createdAt, '—') }}</span>
         </div>
         <p class="reason">原因：{{ refund.reason }}</p>
         <div v-if="refund.status === 'PENDING'" class="row-actions">

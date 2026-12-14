@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { describeError } from '@/api/v2/client'
 import { getShopReviews } from '@/api/v2/reviews'
+import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,10 +23,6 @@ const avgText = computed(() => (summary.value?.avgScore ?? 0).toFixed(1))
 
 function stars(scoreValue) {
   return '★★★★★'.slice(0, scoreValue) + '☆☆☆☆☆'.slice(scoreValue)
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : ''
 }
 
 function initial(name) {
@@ -115,7 +112,7 @@ onMounted(() => load(1))
             <b>{{ r.anonymous ? '匿名用户' : r.userName }}</b>
             <span class="r-stars">{{ stars(r.score) }}</span>
           </span>
-          <time class="r-time">{{ fmtTime(r.createdAt) }}</time>
+          <time class="r-time">{{ formatDateTime(r.createdAt) }}</time>
         </header>
         <p class="r-content">{{ r.content }}</p>
         <div v-if="r.images?.length" class="r-images">

@@ -1,116 +1,21 @@
 <script setup>
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { listShops, searchShops } from '@/api/shop'
+import { useRoute, useRouter } from 'vue-router'
 import { demoShopPhoto } from '@/utils/foodPhotos'
-import { formatSales, getShopMeta } from '@/utils/shopMeta'
+import { formatSales } from '@/utils/shopMeta'
+import { SEARCH_HOT } from '@/domain/storefront'
+import { useSearchHistory } from '@/composables/useSearchHistory'
+import { useShopSearch } from '@/composables/useShopSearch'
 
+const route = useRoute()
 const router = useRouter()
+const HOT = SEARCH_HOT
 
-const keyword = ref('')
-const results = ref([])
-const searched = ref(false)
-const searching = ref(false)
-const message = ref('')
-const localOnly = ref(false)
-const history = ref([])
-let latestSearchId = 0
-
-const HISTORY_KEY = 'takeout_search_history'
-const HOT = [
-  { word: '麻辣香锅', hot: true },
-  { word: '鲜果奶茶', hot: true },
-  { word: '煎饼果子', hot: true },
-  { word: '汉堡', hot: false },
-  { word: '拉面', hot: false },
-  { word: '烧烤', hot: false },
-  { word: '甜品', hot: false },
-  { word: '轻食', hot: false },
-]
-
-function loadHistory() {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    history.value = Array.isArray(parsed) ? parsed.slice(0, 8) : []
-  } catch {
-    history.value = []
-  }
-}
-
-function saveHistory(word) {
-  const next = [word, ...history.value.filter((w) => w !== word)].slice(0, 8)
-  history.value = next
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
-  } catch {
-    /* 忽略 */
-  }
-}
-
-function clearHistory() {
-  history.value = []
-  try {
-    localStorage.removeItem(HISTORY_KEY)
-  } catch {
-    /* 忽略 */
-  }
-}
-
-async function search(text) {
-  const searchId = ++latestSearchId
-  const q = (text ?? keyword.value).trim()
-  keyword.value = q
-  if (!q) {
-    results.value = []
-    searched.value = false
-    searching.value = false
-    localOnly.value = false
-    message.value = '请输入店铺或美食名称'
-    return
-  }
-  message.value = ''
-  saveHistory(q)
-  if (String(router.currentRoute.value.query.q || '') !== q) {
-    router.replace({ path: '/search', query: { q } })
-  }
-  searching.value = true
-  localOnly.value = false
-  try {
-    const data = await searchShops(q)
-    if (searchId !== latestSearchId) return
-    results.value = (data?.items ?? []).map((shop) => ({ ...shop, meta: getShopMeta(shop) }))
-  } catch {
-    if (searchId !== latestSearchId) return
-    localOnly.value = true
-    try {
-      const data = await listShops({ page: 1, size: 100 })
-      if (searchId !== latestSearchId) return
-      const items = data?.items ?? []
-      results.value = items
-        .filter((shop) => String(shop.shopName || '').toLowerCase().includes(q.toLowerCase()))
-        .map((shop) => ({ ...shop, meta: getShopMeta(shop) }))
-    } catch (error) {
-      if (searchId !== latestSearchId) return
-      results.value = []
-      message.value = '搜索失败：' + (error?.message || '请稍后重试')
-    }
-  } finally {
-    if (searchId === latestSearchId) {
-      searched.value = true
-      searching.value = false
-    }
-  }
-}
-
-function pickHot(word) {
-  search(word)
-}
-
-onMounted(() => {
-  loadHistory()
-  keyword.value = String(router.currentRoute.value.query.q || '')
-  if (keyword.value) search(keyword.value)
+// 搜索历史与搜索请求分别封装在独立 composable 中，视图只负责渲染与绑定事件。
+const { history, saveHistory, clearHistory } = useSearchHistory()
+const { keyword, results, searched, searching, message, localOnly, search, pickHot } = useShopSearch({
+  route,
+  router,
+  onFound: saveHistory,
 })
 </script>
 

@@ -3,8 +3,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { clearCart, getCart, removeItem, updateItem, saveDeliveryInfo } from '@/api/cart'
 import { createOrder } from '@/api/order'
-import { getProfile } from '@/api/user'
-import { isValidRecipientPhone, normalizeRecipientPhone } from '@/utils/recipientPhone'
+import { useDeliveryForm } from '@/composables/useDeliveryForm'
+import { errorMessage, isAuthError } from '@/utils/errors'
+import { formatMoney } from '@/utils/format'
 
 const router = useRouter()
 
@@ -12,49 +13,38 @@ const items = ref([])
 const busy = ref(false)
 const message = ref('')
 const loadError = ref('')
-const checkoutAddress = ref('')
-const recipient = ref('')
-const contact = ref('')
 const drawerOpen = ref(false)
 const saveToProfile = ref(false)
 
-async function seedDefaultAddress() {
-  try {
-    const me = await getProfile()
-    if (me?.address) checkoutAddress.value = me.address
-    if (me?.username) recipient.value = me.username
-    if (me?.phone) contact.value = me.phone
-  } catch {
-    // 未填资料则让用户手动输入
-  }
-}
+// 收货信息表单：与 Shop 点单面板共用同一套回填/校验/载荷构造。
+const {
+  recipient,
+  contact,
+  address: checkoutAddress,
+  seedFromProfile,
+  validate: validateDeliveryForm,
+  payload: buildDelivery,
+} = useDeliveryForm()
 
 const total = computed(() =>
   items.value.reduce((sum, item) => sum + item.price * item.quantity, 0),
 )
 const empty = computed(() => items.value.length === 0)
 const hasUnavailable = computed(() => items.value.some((item) => !item.available))
-// 与后端 CartService.normalizePhone 同一套电话规则；按钮不可提交时要说清是哪一项不满足。
+// 按钮不可提交时要说清是哪一项不满足：购物车状态 + 收货信息领域校验。
 const checkoutBlockedReason = computed(() => {
   if (empty.value) return '购物车是空的，先去挑点东西吧'
   if (hasUnavailable.value) return '购物车里有已下架或缺货的商品，请先移除'
-  if (!recipient.value.trim()) return '请填写收货人'
-  if (!isValidRecipientPhone(contact.value)) return '联系电话需为 7~15 位数字（可含 +、空格、连字符）'
-  if (checkoutAddress.value.trim().length < 5) return '收货地址至少 5 个字符'
-  return ''
+  return validateDeliveryForm()
 })
 const canCheckout = computed(() => !checkoutBlockedReason.value && !busy.value)
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
 
 async function load() {
   try {
     const cart = await getCart()
     items.value = cart?.items ?? []
   } catch (error) {
-    if (error?.code === 'AUTH_INVALID' || error?.code === 'AUTH_EXPIRED') {
+    if (isAuthError(error)) {
       router.push('/login')
       return
     }
@@ -68,11 +58,11 @@ async function plus(item) {
     await updateItem(item.id, item.quantity + 1)
     item.quantity += 1
   } catch (error) {
-    if (error?.code === 'AUTH_INVALID' || error?.code === 'AUTH_EXPIRED') {
+    if (isAuthError(error)) {
       router.push('/login')
       return
     }
-    message.value = error?.message || '修改数量失败，请稍后重试'
+    message.value = errorMessage(error, '修改数量失败，请稍后重试')
   }
 }
 
@@ -83,7 +73,7 @@ async function minus(item) {
       await removeItem(item.id)
       items.value = items.value.filter((entry) => entry.id !== item.id)
     } catch (error) {
-      message.value = error?.message || '删除失败，请稍后重试'
+      message.value = errorMessage(error, '删除失败，请稍后重试')
     }
     return
   }
@@ -91,7 +81,7 @@ async function minus(item) {
     await updateItem(item.id, item.quantity - 1)
     item.quantity -= 1
   } catch (error) {
-    message.value = error?.message || '修改数量失败，请稍后重试'
+    message.value = errorMessage(error, '修改数量失败，请稍后重试')
   }
 }
 
@@ -114,29 +104,26 @@ async function checkout() {
   busy.value = true
   try {
     // 先做一次与后端相同的规范化，保证下单快照与购物车收货信息一致。
-    const delivery = {
+    const delivery = buildDelivery({
       shopId: items.value[0]?.shopId,
-      recipientName: recipient.value.trim(),
-      recipientPhone: normalizeRecipientPhone(contact.value),
-      deliveryAddress: checkoutAddress.value.trim(),
       saveToProfile: saveToProfile.value,
-    }
+    })
     const order = await createOrder(delivery)
     await saveDeliveryInfo(delivery)
     router.push(`/orders/${order.id}`)
   } catch (error) {
-    if (error?.code === 'AUTH_INVALID' || error?.code === 'AUTH_EXPIRED') {
+    if (isAuthError(error)) {
       router.push('/login')
       return
     }
-    message.value = error?.message || '下单失败，请稍后重试'
+    message.value = errorMessage(error, '下单失败，请稍后重试')
   } finally {
     busy.value = false
   }
 }
 
 onMounted(() => {
-  seedDefaultAddress()
+  seedFromProfile()
   load()
 })
 </script>
@@ -160,7 +147,7 @@ onMounted(() => {
               <strong>{{ item.productName }}</strong>
               <span v-if="!item.available" class="off-tag">已下架</span>
             </div>
-            <span class="cart-price">¥{{ fmt(item.price) }}</span>
+            <span class="cart-price">¥{{ formatMoney(item.price) }}</span>
           </div>
 
           <div class="cart-ops">
@@ -221,7 +208,7 @@ onMounted(() => {
       <footer class="cart-footer">
         <span>
           合计
-          <strong data-testid="cart-total" class="cart-total">¥{{ fmt(total) }}</strong>
+          <strong data-testid="cart-total" class="cart-total">¥{{ formatMoney(total) }}</strong>
         </span>
         <div class="footer-actions">
           <button
@@ -248,7 +235,7 @@ onMounted(() => {
 
       <div class="cart-drawer-bar" @click="drawerOpen = !drawerOpen">
         <span>{{ drawerOpen ? '▼ 收起明细' : '▲ 订单明细' }}（{{ items.length }} 件）</span>
-        <strong>合计 ¥{{ fmt(total) }}</strong>
+        <strong>合计 ¥{{ formatMoney(total) }}</strong>
       </div>
 
       <div v-if="drawerOpen" class="cart-sheet">
@@ -259,7 +246,7 @@ onMounted(() => {
         <ul class="sheet-items">
           <li v-for="item in items" :key="item.id">
             <span>{{ item.productName }} × {{ item.quantity }}</span>
-            <strong>¥{{ fmt(item.subtotal) }}</strong>
+            <strong>¥{{ formatMoney(item.subtotal) }}</strong>
           </li>
         </ul>
         <div class="field"><label>收货人</label>
@@ -270,7 +257,7 @@ onMounted(() => {
         <div class="field"><label>收货地址</label>
           <el-input v-model="checkoutAddress" placeholder="收货地址" maxlength="255" /></div>
         <label class="save-profile"><input v-model="saveToProfile" type="checkbox" /> 保存为个人默认地址</label>
-        <div class="sheet-total">合计 <strong>¥{{ fmt(total) }}</strong></div>
+        <div class="sheet-total">合计 <strong>¥{{ formatMoney(total) }}</strong></div>
         <p
           v-if="checkoutBlockedReason"
           data-testid="cart-sheet-checkout-hint"

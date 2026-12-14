@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import AdminShell from '@/components/AdminShell.vue'
 import { describeError } from '@/api/v2/client'
 import { decideAdminRefund, listAdminRefunds } from '@/api/v2/refunds'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 const STATUS_TEXT = { PENDING: '待处理', APPROVED: '已通过', REJECTED: '已驳回', FAILED: '执行失败' }
 const STATUS_FILTERS = [
@@ -26,13 +27,8 @@ const message = ref({ type: '', text: '' })
 const rows = computed(() => data.value?.items || [])
 const totalPages = computed(() => data.value?.totalPages || 1)
 
-function fmtAmount(value) {
-  return `¥${(Number(value) || 0).toFixed(2)}`
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
-}
+const fmtAmount = (value) => `¥${formatMoney(value)}`
+const fmtTime = (value) => formatDateTime(value, '—')
 
 async function load() {
   loading.value = true

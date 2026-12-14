@@ -5,7 +5,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { describeError, fieldErrorsOf } from '@/api/v2/client'
 import { applyRefund, listRefunds } from '@/api/v2/refunds'
-import { isPositiveMoney } from '@/utils/money'
+import { REFUND_STATUS_TEXT, parseEvidenceUrls, refundStatusText, validateRefundInput } from '@/domain/refund'
+import { usePagedList } from '@/composables/usePagedList'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 const PAGE_SIZE = 10
 const router = useRouter()
@@ -14,15 +16,20 @@ const router = useRouter()
 function goBack() {
   router.push('/profile')
 }
-const EVIDENCE_MAX = 3
 
-const items = ref([])
-const page = ref(1)
-const totalPages = ref(1)
-const total = ref(0)
 const status = ref('')
-const loadError = ref('')
-const loading = ref(false)
+const {
+  items,
+  page,
+  totalPages,
+  total,
+  loading,
+  error: loadError,
+  load,
+} = usePagedList(
+  ({ page: nextPage, size, filter }) => listRefunds({ status: filter || undefined, page: nextPage, size }),
+  { pageSize: PAGE_SIZE, errorText: describeError, getFilter: () => status.value },
+)
 
 const open = ref(true)
 const orderId = ref('')
@@ -34,57 +41,18 @@ const formError = ref('')
 const fieldErrors = ref({})
 const message = ref('')
 
-const STATUS_OPTIONS = [
-  ['', '全部状态'],
-  ['PENDING', '处理中'],
-  ['APPROVED', '已通过'],
-  ['REJECTED', '已驳回'],
-  ['FAILED', '结算失败'],
-]
-const STATUS_TEXT = { PENDING: '处理中', APPROVED: '已通过', REJECTED: '已驳回', FAILED: '结算失败' }
+const STATUS_OPTIONS = [['', '全部状态'], ...Object.entries(REFUND_STATUS_TEXT)]
 
-const evidenceUrls = computed(() => evidence.value.split('\n').map((v) => v.trim()).filter(Boolean))
+const evidenceUrls = computed(() => parseEvidenceUrls(evidence.value))
 
-const blockedReason = computed(() => {
-  if (!/^[1-9]\d*$/.test(String(orderId.value).trim())) return '请填写订单 ID（正整数）'
-  if (!isPositiveMoney(amount.value)) return '金额需为 0.01～99999999.99 且最多两位小数'
-  if (!reason.value.trim()) return '请填写退款原因'
-  if (evidenceUrls.value.length > EVIDENCE_MAX) return `凭证最多 ${EVIDENCE_MAX} 个图片 URL`
-  return ''
-})
+const blockedReason = computed(() => validateRefundInput(
+  { orderId: orderId.value, amount: amount.value, reason: reason.value, evidenceUrls: evidenceUrls.value },
+  { requireOrderId: true, evidenceLabel: '凭证' },
+))
 const canSubmit = computed(() => !blockedReason.value && !submitting.value)
 const showBlocked = computed(
   () => !!blockedReason.value && (!!String(orderId.value).trim() || !!amount.value.trim() || !!reason.value.trim()),
 )
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
-}
-
-async function load(nextPage = page.value) {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const data = await listRefunds({
-      status: status.value || undefined,
-      page: nextPage,
-      size: PAGE_SIZE,
-    })
-    items.value = data?.items || []
-    page.value = data?.page || nextPage
-    totalPages.value = Math.max(1, data?.totalPages || 1)
-    total.value = data?.total || items.value.length
-  } catch (error) {
-    items.value = []
-    loadError.value = describeError(error)
-  } finally {
-    loading.value = false
-  }
-}
 
 async function submit() {
   if (!canSubmit.value) {
@@ -101,7 +69,7 @@ async function submit() {
       reason: reason.value.trim(),
       evidenceUrls: evidenceUrls.value,
     })
-    message.value = `退款申请已提交（#${data.refundId}），状态：${STATUS_TEXT[data.status] || data.status}`
+    message.value = `退款申请已提交（#${data.refundId}），状态：${refundStatusText(data.status)}`
     amount.value = ''
     reason.value = ''
     evidence.value = ''
@@ -176,17 +144,17 @@ onMounted(() => load(1))
         <li v-for="refund in items" :key="refund.refundId" :data-testid="`refund-${refund.refundId}`" class="refund-row">
           <div class="refund-main">
             <span class="refund-order">订单 #{{ refund.orderId }}</span>
-            <span class="refund-amount">¥{{ fmt(refund.amount) }}</span>
+            <span class="refund-amount">¥{{ formatMoney(refund.amount) }}</span>
           </div>
           <div class="refund-meta">
-            <span class="badge" :class="String(refund.status).toLowerCase()">{{ STATUS_TEXT[refund.status] || refund.status }}</span>
-            <span>{{ fmtTime(refund.createdAt) }}</span>
+            <span class="badge" :class="String(refund.status).toLowerCase()">{{ refundStatusText(refund.status) }}</span>
+            <span>{{ formatDateTime(refund.createdAt, '—') }}</span>
           </div>
           <p class="refund-reason">{{ refund.reason }}</p>
           <p class="refund-settle">
-            钱包退回 ¥{{ fmt(refund.walletRefundedAmount) }}
+            钱包退回 ¥{{ formatMoney(refund.walletRefundedAmount) }}
             · 退回积分 {{ refund.pointsReturned || 0 }}
-            <span v-if="refund.handledAt">· 处理于 {{ fmtTime(refund.handledAt) }}</span>
+            <span v-if="refund.handledAt">· 处理于 {{ formatDateTime(refund.handledAt, '—') }}</span>
           </p>
         </li>
       </ul>

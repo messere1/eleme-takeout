@@ -8,6 +8,8 @@ import { listOrders } from '@/api/order'
 import { getMyWallet } from '@/api/v2/wallet'
 import { getMyPoints } from '@/api/v2/points'
 import { listCoupons } from '@/api/v2/coupons'
+import { summarizeOrderCounts } from '@/domain/order'
+import { maskPhone } from '@/utils/format'
 
 const router = useRouter()
 
@@ -20,24 +22,10 @@ const loading = ref(true)
 
 const nickname = computed(() => profile.value?.nickname || profile.value?.username || '未登录')
 const avatar = computed(() => profile.value?.avatarUrl || '')
-const maskedPhone = computed(() => {
-  const phone = String(profile.value?.phone || '')
-  if (phone.length < 7) return phone || '未绑定手机号'
-  return `${phone.slice(0, 3)}****${phone.slice(-4)}`
-})
+const maskedPhone = computed(() => maskPhone(profile.value?.phone))
 
-const REVIEW_WINDOW_DAYS = 7
-
-const counts = computed(() => {
-  const list = orders.value
-  const completed = list.filter((o) => o.status === 'COMPLETED')
-  return {
-    all: list.length,
-    toReceive: list.filter((o) => ['CREATED', 'ACCEPTED', 'DELIVERING', 'DELIVERED'].includes(o.status)).length,
-    toReview: completed.filter((o) => Date.now() - new Date(o.createdAt || 0).getTime() <= REVIEW_WINDOW_DAYS * 86400000).length,
-    afterSale: list.filter((o) => o.status === 'CANCELLED' || String(o.status).startsWith('REFUND')).length,
-  }
-})
+// 订单计数规则与订单列表页共用领域策略。
+const counts = computed(() => summarizeOrderCounts(orders.value))
 
 const couponCount = computed(() => coupons.value.filter((c) => c.status === 'UNUSED').length)
 const pointBalance = computed(() => points.value?.availablePoints ?? 0)

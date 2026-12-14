@@ -6,6 +6,7 @@ import { getOrder } from '@/api/order'
 import { describeError, isConflict } from '@/api/v2/client'
 import { getOrderReview, getReviewTags, submitReview } from '@/api/v2/reviews'
 import ReviewImages from '@/components/ReviewImages.vue'
+import { formatMoney } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,10 +35,6 @@ function toggleTag(tag) {
   const i = pickedTags.value.indexOf(tag)
   if (i >= 0) pickedTags.value.splice(i, 1)
   else pickedTags.value.push(tag)
-}
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
 }
 
 async function load() {
@@ -93,7 +90,7 @@ onMounted(load)
     <button class="back" data-testid="review-back" @click="router.push(`/orders/${orderId}`)">← 返回订单</button>
     <h2>评价订单</h2>
     <p v-if="order" class="order-line">
-      {{ order.shopName || '商家' }} · ¥{{ fmt(order.totalAmount) }} · {{ order.orderNo }}
+      {{ order.shopName || '商家' }} · ¥{{ formatMoney(order.totalAmount) }} · {{ order.orderNo }}
     </p>
 
     <p v-if="loading" class="muted">加载中…</p>

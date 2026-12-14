@@ -13,13 +13,9 @@ import {
   updateBusinessHours,
 } from '@/api/shop'
 import ImageUploader from '@/components/ImageUploader.vue'
+import { shopStatusText } from '@/domain/shop'
 import { session } from '@/utils/session'
-
-const STATUS_TEXT = {
-  OPEN: '营业中',
-  CLOSED: '休息中',
-  TEMP_CLOSED: '临时闭店',
-}
+import { formatClock } from '@/utils/format'
 
 const stored = session.loadShop()
 // 用 ref 而不是普通变量：它要作为 ImageUploader 的 targetId 绑定，必须在拿到后能触发更新
@@ -42,8 +38,6 @@ const savingShop = ref(false)
 const openingTime = ref('')
 const closingTime = ref('')
 const savingBusinessHours = ref(false)
-
-function normalizeTime(value) { return value ? String(value).slice(0, 5) : '' }
 
 function startEditCategory(category) {
   editingCatId.value = category.id
@@ -97,8 +91,8 @@ async function load() {
     shop.value = await getShop(shopId.value)
     editName.value = shop.value.shopName || ''
     editNotice.value = shop.value.notice || ''
-    openingTime.value = normalizeTime(shop.value.openingTime)
-    closingTime.value = normalizeTime(shop.value.closingTime)
+    openingTime.value = formatClock(shop.value.openingTime)
+    closingTime.value = formatClock(shop.value.closingTime)
     // 回填已保存的封面，否则进页面永远显示占位图
     cover.value = shop.value.coverImageUrl || ''
     categories.value = await listCategories(shopId.value)
@@ -142,8 +136,8 @@ async function saveBusinessHours() {
   savingBusinessHours.value = true
   try {
     const data = await updateBusinessHours(shopId.value, openingTime.value, closingTime.value)
-    openingTime.value = normalizeTime(data.openingTime)
-    closingTime.value = normalizeTime(data.closingTime)
+    openingTime.value = formatClock(data.openingTime)
+    closingTime.value = formatClock(data.closingTime)
     message.value = '营业时间已保存'
   } catch (error) { message.value = error?.message || '营业时间保存失败，请稍后重试' }
   finally { savingBusinessHours.value = false }
@@ -223,7 +217,7 @@ onMounted(load)
             data-testid="console-shop-status"
             class="status-pill"
             :class="{ open: shop.status === 'OPEN' }"
-          >{{ STATUS_TEXT[shop.status] || shop.status }}</span>
+          >{{ shopStatusText(shop.status) }}</span>
         </div>
 
         <label class="ctrl-label" for="console-name">店名</label>

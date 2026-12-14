@@ -4,7 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
 import { getOrderReview } from '@/api/v2/reviews'
 import { openConversation } from '@/api/v2/chat'
-import { isPositiveMoney } from '@/utils/money'
+import RefundForm from '@/components/order/RefundForm.vue'
+import { canPayOrder } from '@/domain/order'
+import { parseEvidenceUrls, validateRefundInput } from '@/domain/refund'
+import { foodBg, foodEmoji } from '@/domain/shop'
+import { errorMessage } from '@/utils/errors'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,16 +26,12 @@ const review = ref(null)
 const contactError = ref('')
 const contacting = ref('')
 
-const EVIDENCE_MAX = 3
-const refundEvidenceUrls = computed(() =>
-  refundEvidence.value.split('\n').map((url) => url.trim()).filter(Boolean),
-)
-const refundBlockedReason = computed(() => {
-  if (!isPositiveMoney(refundAmount.value)) return '金额需为 0.01～99999999.99 且最多两位小数'
-  if (!refundReason.value.trim()) return '请填写退款原因'
-  if (refundEvidenceUrls.value.length > EVIDENCE_MAX) return `退款证据最多 ${EVIDENCE_MAX} 个图片 URL`
-  return ''
-})
+const refundEvidenceUrls = computed(() => parseEvidenceUrls(refundEvidence.value))
+const refundBlockedReason = computed(() => validateRefundInput({
+  amount: refundAmount.value,
+  reason: refundReason.value,
+  evidenceUrls: refundEvidenceUrls.value,
+}))
 // 提交期间禁用，防止重复提交。
 const canSubmitRefund = computed(() => !refundBlockedReason.value && !refundSubmitting.value)
 const showRefundHint = computed(
@@ -38,39 +39,8 @@ const showRefundHint = computed(
     && (!!refundAmount.value.trim() || !!refundReason.value.trim() || !!refundEvidence.value.trim()),
 )
 
-// 支付只对未支付订单开放。支付成功后 status 仍是 CREATED，只改 paymentStatus，
-// 所以要同时看 paymentStatus，否则已支付但尚未接单的订单会被再次引导去付款。
-const canPay = computed(
-  () => !!detail.value
-    && detail.value.paymentStatus !== 'PAID'
-    && detail.value.status === 'CREATED',
-)
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
-
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : ''
-}
-
-const FOOD_EMOJI = ['🍜', '🍔', '🧋', '🍕', '🍣', '🥟', '🍗', '🍤', '🍰', '🥡']
-const FOOD_BG = ['#fff1e8', '#fff0f0', '#f4f1ff', '#eef8ff', '#fff7ed', '#fdeef7']
-
-function foodKey(name) {
-  let h = 0
-  const text = String(name || '')
-  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0
-  return h
-}
-
-function foodEmoji(name) {
-  return FOOD_EMOJI[foodKey(name) % FOOD_EMOJI.length]
-}
-
-function foodBg(name) {
-  return FOOD_BG[foodKey(name) % FOOD_BG.length]
-}
+// 支付只对未支付订单开放（领域规则统一在 domain/order）。
+const canPay = computed(() => canPayOrder(detail.value))
 
 async function contact(peerRole) {
   if (!detail.value || contacting.value) return
@@ -89,7 +59,7 @@ async function contact(peerRole) {
     })
     router.push(`/messages/${conv.id}`)
   } catch (error) {
-    contactError.value = error?.message || '无法联系对方，请稍后重试'
+    contactError.value = errorMessage(error, '无法联系对方，请稍后重试')
   } finally {
     contacting.value = ''
   }
@@ -129,7 +99,7 @@ async function submitRefund() {
     refundReason.value = ''
     refundEvidence.value = ''
   } catch (e) {
-    refundMessage.value = e?.message || '退款申请失败'
+    refundMessage.value = errorMessage(e, '退款申请失败')
   } finally {
     refundSubmitting.value = false
   }
@@ -155,7 +125,7 @@ async function submitRefund() {
         data-testid="order-paid-tip"
         class="pay-done-tip"
       >已支付，等待商家接单</p>
-      <p class="order-time">{{ fmtTime(detail.createdAt) }}</p>
+      <p class="order-time">{{ formatDateTime(detail.createdAt) }}</p>
 
       <div class="order-actions">
         <button
@@ -209,45 +179,27 @@ async function submitRefund() {
           </div>
           <span class="item-name">{{ item.productName }}</span>
           <span class="item-meta">
-            ¥{{ fmt(item.unitPrice) }} × {{ item.quantity }}
+            ¥{{ formatMoney(item.unitPrice) }} × {{ item.quantity }}
           </span>
-          <strong class="item-subtotal">¥{{ fmt(item.subtotal) }}</strong>
+          <strong class="item-subtotal">¥{{ formatMoney(item.subtotal) }}</strong>
         </li>
       </ul>
 
       <footer class="detail-footer">
         合计
-        <strong data-testid="order-total" class="order-total">¥{{ fmt(detail.totalAmount) }}</strong>
+        <strong data-testid="order-total" class="order-total">¥{{ formatMoney(detail.totalAmount) }}</strong>
       </footer>
-      <section v-if="detail.paymentStatus === 'PAID'" class="refund-box"><h3>申请退款</h3>
-        <el-input
-          v-model="refundAmount"
-          type="text"
-          inputmode="decimal"
-          data-testid="refund-amount"
-          placeholder="退款金额，最多两位小数"
-        />
-        <el-input
-          v-model="refundReason"
-          maxlength="255"
-          data-testid="refund-reason"
-          placeholder="退款原因"
-        />
-        <el-input
-          v-model="refundEvidence"
-          type="textarea"
-          :rows="2"
-          maxlength="765"
-          data-testid="refund-evidence"
-          placeholder="证据图片 URL，每行一个，最多 3 个（可留空）"
-        />
-        <button
-          :disabled="!canSubmitRefund"
-          data-testid="refund-submit"
-          @click="submitRefund"
-        >{{ refundSubmitting ? '提交中…' : '提交退款申请' }}</button>
-        <p v-if="showRefundHint" data-testid="refund-hint" class="refund-hint">{{ refundBlockedReason }}</p>
-        <p v-if="refundMessage">{{ refundMessage }}</p></section>
+      <RefundForm
+        v-if="detail.paymentStatus === 'PAID'"
+        v-model:amount="refundAmount"
+        v-model:reason="refundReason"
+        v-model:evidence="refundEvidence"
+        :can-submit="canSubmitRefund"
+        :submitting="refundSubmitting"
+        :hint="showRefundHint ? refundBlockedReason : ''"
+        :message="refundMessage"
+        @submit="submitRefund"
+      />
     </template>
     <p v-else class="loading-tip">{{ loadError || '订单加载中…' }}</p>
   </section>
@@ -416,9 +368,6 @@ async function submitRefund() {
   color: #aaa;
   text-align: center;
 }
-.refund-box{border-top:1px dashed #eee;padding-top:1rem;display:grid;gap:.6rem}.refund-box h3{margin:0}.refund-box button{border:0;border-radius:999px;padding:.5rem;background:var(--brand-gradient)}
-.refund-box button:disabled{opacity:.5;cursor:not-allowed}.refund-box p{margin:0;font-size:.85rem}
-.refund-hint{color:#e34d1c}
 .pay-done-tip{margin:0;font-size:.85rem;color:#52a05a}
 .detail-head {
   flex-wrap: wrap;
