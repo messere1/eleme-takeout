@@ -64,7 +64,7 @@ class AdministratorStatusContractTest {
     }
 
     private AdminController controller(AdminMapper admins) {
-        return new AdminController(mock(UserMapper.class), mock(MerchantMapper.class),
-                mock(ProductMapper.class), mock(OrderMapper.class), admins);
+        return new AdminController(new AdminService(mock(UserMapper.class), mock(MerchantMapper.class),
+                mock(ProductMapper.class), mock(OrderMapper.class), admins));
     }
 }

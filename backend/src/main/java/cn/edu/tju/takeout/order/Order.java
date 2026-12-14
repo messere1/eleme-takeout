@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public class Order {
+    private static final int PAYMENT_WINDOW_MINUTES = 15;
     private Long id;
     private String orderNo;
     private Long userId;
@@ -22,15 +23,20 @@ public class Order {
 
     public static Order created(
             String orderNo, Long userId, Long shopId, BigDecimal totalAmount) {
+        return created(orderNo, userId, shopId, totalAmount, LocalDateTime.now());
+    }
+
+    static Order created(String orderNo, Long userId, Long shopId, BigDecimal totalAmount,
+            LocalDateTime createdAt) {
         Order order = new Order();
         order.orderNo = orderNo;
         order.userId = userId;
         order.shopId = shopId;
         order.totalAmount = totalAmount;
-        order.status = "CREATED";
-        order.createdAt = LocalDateTime.now();
+        order.status = OrderStatus.CREATED.name();
+        order.createdAt = createdAt;
         order.paymentStatus = "UNPAID";
-        order.paymentDeadline = order.createdAt.plusMinutes(15);
+        order.paymentDeadline = order.createdAt.plusMinutes(PAYMENT_WINDOW_MINUTES);
         return order;
     }
 

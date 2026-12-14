@@ -26,23 +26,29 @@ class RiderServiceTest {
     @Mock private PasswordEncoder passwords;
     private RiderService service;
 
-    @BeforeEach void setUp() { service = new RiderService(orders, riders, passwords); }
+    private RiderRegistrationService registration;
+
+    @BeforeEach
+    void setUp() {
+        service = new RiderService(orders);
+        registration = new RiderRegistrationService(riders, passwords);
+    }
 
     @Test void registrationRejectsDuplicateNameAndPhone() {
         Rider existing = Rider.registered("骑手甲", "13700000001", "hash");
         when(riders.findByName("骑手甲")).thenReturn(Optional.of(existing));
-        assertCode(() -> service.register(request("骑手甲", "13700000002")), "RIDER_ALREADY_EXISTS");
+        assertCode(() -> registration.register(request("骑手甲", "13700000002")), "RIDER_ALREADY_EXISTS");
 
         when(riders.findByName("骑手乙")).thenReturn(Optional.empty());
         when(riders.findByPhone("13700000001")).thenReturn(Optional.of(existing));
-        assertCode(() -> service.register(request("骑手乙", "13700000001")), "RIDER_ALREADY_EXISTS");
+        assertCode(() -> registration.register(request("骑手乙", "13700000001")), "RIDER_ALREADY_EXISTS");
     }
 
     @Test void registrationHashesPasswordAndPersistsRider() {
         when(riders.findByName("骑手甲")).thenReturn(Optional.empty());
         when(riders.findByPhone("13700000001")).thenReturn(Optional.empty());
         when(passwords.encode("abc12345")).thenReturn("hash");
-        RiderView view = service.register(request(" 骑手甲 ", "13700000001"));
+        RiderView view = registration.register(request(" 骑手甲 ", "13700000001"));
         assertThat(view.riderName()).isEqualTo("骑手甲");
         verify(riders).insertRegistration(org.mockito.ArgumentMatchers.argThat(r -> "hash".equals(r.getPasswordHash())));
     }

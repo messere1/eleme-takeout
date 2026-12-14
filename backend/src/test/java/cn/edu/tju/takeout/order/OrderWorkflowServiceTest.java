@@ -38,7 +38,8 @@ class OrderWorkflowServiceTest {
     @BeforeEach
     void setUp() {
         service = new OrderService(
-                orderMapper, cartMapper, productMapper, shopMapper, userMapper, merchantMapper);
+                orderMapper, cartMapper, productMapper, shopMapper, userMapper, merchantMapper,
+                java.time.Clock.systemDefaultZone());
     }
 
     @Test
@@ -260,6 +261,16 @@ class OrderWorkflowServiceTest {
         when(orderMapper.findById(77L)).thenReturn(Optional.of(order(77L, 7L, 20L, "DELIVERED")), Optional.empty());
         when(orderMapper.transitionStatus(77L, "DELIVERED", "COMPLETED")).thenReturn(1);
         assertCode(() -> service.confirmReceived(7L, 77L), "RESOURCE_NOT_FOUND");
+    }
+
+    @Test
+    void expiryUsesInjectedClock() {
+        java.time.Clock clock = java.time.Clock.fixed(
+                java.time.Instant.parse("2026-12-14T04:00:00Z"), java.time.ZoneId.of("Asia/Shanghai"));
+        OrderService fixed = new OrderService(orderMapper, cartMapper, productMapper,
+                shopMapper, userMapper, merchantMapper, clock);
+        fixed.cancelExpiredOrders();
+        verify(orderMapper).findExpiredUnpaid(LocalDateTime.of(2026, 12, 14, 12, 0));
     }
 
     private static Shop shop(Long merchantId, Long id) {

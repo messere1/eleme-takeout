@@ -6,7 +6,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import cn.edu.tju.takeout.catalog.CategoryMapper;
 import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.shop.Shop;
 import cn.edu.tju.takeout.shop.ShopMapper;
@@ -21,13 +20,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ProductStockServiceTest {
     @Mock private ProductMapper productMapper;
-    @Mock private CategoryMapper categoryMapper;
     @Mock private ShopMapper shopMapper;
-    private ProductService productService;
+    private ProductPricingStockService productService;
 
     @BeforeEach
     void setUp() {
-        productService = new ProductService(productMapper, categoryMapper, shopMapper);
+        productService = new ProductPricingStockService(productMapper, new ProductAccess(productMapper, shopMapper));
     }
 
     @Test

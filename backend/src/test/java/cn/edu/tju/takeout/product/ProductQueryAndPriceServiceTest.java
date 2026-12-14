@@ -27,10 +27,16 @@ class ProductQueryAndPriceServiceTest {
     @Mock private CategoryMapper categoryMapper;
     @Mock private ShopMapper shopMapper;
     private ProductService service;
+    private ProductPricingStockService pricing;
+    @Test
+    void rejectsOverflowingProductOffset() {
+        assertCode(() -> service.listVisible(30L, Integer.MAX_VALUE, 2), "VALIDATION_ERROR");
+    }
 
     @BeforeEach
     void setUp() {
-        service = new ProductService(productMapper, categoryMapper, shopMapper);
+        service = new ProductService(productMapper, categoryMapper, new ProductAccess(productMapper, shopMapper));
+        pricing = new ProductPricingStockService(productMapper, new ProductAccess(productMapper, shopMapper));
     }
 
     @Test
@@ -86,7 +92,7 @@ class ProductQueryAndPriceServiceTest {
         when(productMapper.findById(40L)).thenReturn(Optional.of(product));
         when(shopMapper.findById(20L)).thenReturn(Optional.of(shop(12L, 20L)));
 
-        ProductView result = service.updatePrice(
+        ProductView result = pricing.updatePrice(
                 12L, 40L, new ProductPriceRequest(new BigDecimal("9.90")));
 
         assertThat(result.price()).isEqualByComparingTo("9.90");
@@ -96,21 +102,21 @@ class ProductQueryAndPriceServiceTest {
     @Test
     void priceUpdateRejectsMissingProductShopAndForeignMerchant() {
         when(productMapper.findById(1L)).thenReturn(Optional.empty());
-        assertCode(() -> service.updatePrice(
+        assertCode(() -> pricing.updatePrice(
                 12L, 1L, new ProductPriceRequest(new BigDecimal("9.90"))),
                 "RESOURCE_NOT_FOUND");
 
         Product missingShopProduct = product(2L, 20L, 30L, "ON_SALE");
         when(productMapper.findById(2L)).thenReturn(Optional.of(missingShopProduct));
         when(shopMapper.findById(20L)).thenReturn(Optional.empty());
-        assertCode(() -> service.updatePrice(
+        assertCode(() -> pricing.updatePrice(
                 12L, 2L, new ProductPriceRequest(new BigDecimal("9.90"))),
                 "RESOURCE_NOT_FOUND");
 
         Product foreignProduct = product(3L, 21L, 30L, "ON_SALE");
         when(productMapper.findById(3L)).thenReturn(Optional.of(foreignProduct));
         when(shopMapper.findById(21L)).thenReturn(Optional.of(shop(99L, 21L)));
-        assertCode(() -> service.updatePrice(
+        assertCode(() -> pricing.updatePrice(
                 12L, 3L, new ProductPriceRequest(new BigDecimal("9.90"))), "FORBIDDEN");
     }
 
@@ -194,13 +200,13 @@ class ProductQueryAndPriceServiceTest {
         assertCode(() -> service.delete(12L, 11L), "RESOURCE_NOT_FOUND");
 
         when(productMapper.findById(12L)).thenReturn(Optional.empty());
-        assertCode(() -> service.updateStock(12L, 12L, new StockRequest(10)),
+        assertCode(() -> pricing.updateStock(12L, 12L, new StockRequest(10)),
                 "RESOURCE_NOT_FOUND");
 
         Product stockProduct = product(13L, 21L, 30L, "OFF_SALE");
         when(productMapper.findById(13L)).thenReturn(Optional.of(stockProduct));
         when(shopMapper.findById(21L)).thenReturn(Optional.empty());
-        assertCode(() -> service.updateStock(12L, 13L, new StockRequest(10)),
+        assertCode(() -> pricing.updateStock(12L, 13L, new StockRequest(10)),
                 "RESOURCE_NOT_FOUND");
     }
 

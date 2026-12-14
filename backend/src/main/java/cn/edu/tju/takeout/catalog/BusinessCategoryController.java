@@ -9,7 +9,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/business-categories")
 public class BusinessCategoryController {
-    private final BusinessCategoryMapper mapper;
-    public BusinessCategoryController(BusinessCategoryMapper mapper) { this.mapper = mapper; }
-    @GetMapping public ApiResponse<List<BusinessCategory>> list() { return ApiResponse.success(mapper.findEnabled()); }
+    private final BusinessCategoryService service;
+
+    public BusinessCategoryController(BusinessCategoryService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public ApiResponse<List<BusinessCategory>> list() {
+        return ApiResponse.success(service.enabled());
+    }
 }

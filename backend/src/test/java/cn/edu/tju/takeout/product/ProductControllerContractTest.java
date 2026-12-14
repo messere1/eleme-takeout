@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test;
 
 class ProductControllerContractTest {
     private final ProductService service = mock(ProductService.class);
+    private final ProductPricingStockService pricingService = mock(ProductPricingStockService.class);
+    private final MerchantProductController management = new MerchantProductController(service);
+    private final ProductPricingStockController pricing = new ProductPricingStockController(pricingService);
     private final ProductController controller = new ProductController(service);
     private final UserPrincipal merchant = new UserPrincipal(12L, "MERCHANT");
 
@@ -27,14 +30,14 @@ class ProductControllerContractTest {
         when(service.create(12L, 20L, request)).thenReturn(view);
         when(service.update(12L, 5L, request)).thenReturn(view);
         when(service.changeStatus(12L, 5L, status)).thenReturn(view);
-        when(service.updateStock(12L, 5L, stock)).thenReturn(view);
+        when(pricingService.updateStock(12L, 5L, stock)).thenReturn(view);
 
         assertThat(controller.list(20L, 3L).data()).containsExactly(view);
-        assertThat(controller.create(merchant, 20L, request).data()).isEqualTo(view);
-        assertThat(controller.update(merchant, 5L, request).data()).isEqualTo(view);
-        assertThat(controller.changeStatus(merchant, 5L, status).data()).isEqualTo(view);
-        assertThat(controller.updateStock(merchant, 5L, stock).data()).isEqualTo(view);
-        assertThat(controller.delete(merchant, 5L).data()).isNull();
+        assertThat(management.create(merchant, 20L, request).data()).isEqualTo(view);
+        assertThat(management.update(merchant, 5L, request).data()).isEqualTo(view);
+        assertThat(management.changeStatus(merchant, 5L, status).data()).isEqualTo(view);
+        assertThat(pricing.updateStock(merchant, 5L, stock).data()).isEqualTo(view);
+        assertThat(management.delete(merchant, 5L).data()).isNull();
 
         verify(service).delete(12L, 5L);
     }

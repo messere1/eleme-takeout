@@ -18,7 +18,10 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 @RequestMapping("/api/v1/merchants")
 public class MerchantController {
     private final MerchantService merchantService;
-    public MerchantController(MerchantService merchantService) { this.merchantService = merchantService; }
+
+    public MerchantController(MerchantService merchantService) {
+        this.merchantService = merchantService;
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -30,6 +33,17 @@ public class MerchantController {
     public ApiResponse<MerchantProfileView> me(@AuthenticationPrincipal UserPrincipal principal) {
         return ApiResponse.success(merchantService.getMe(principal.userId()));
     }
-    @PatchMapping("/me") public ApiResponse<MerchantProfileView> update(@AuthenticationPrincipal UserPrincipal p,@Valid @RequestBody MerchantProfileUpdateRequest r){return ApiResponse.success(merchantService.updateMe(p.userId(),r));}
-    @DeleteMapping("/me") public ApiResponse<Void> delete(@AuthenticationPrincipal UserPrincipal p){merchantService.deleteMe(p.userId());return ApiResponse.success(null);}
+
+    @PatchMapping("/me")
+    public ApiResponse<MerchantProfileView> update(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody MerchantProfileUpdateRequest request) {
+        return ApiResponse.success(merchantService.updateMe(principal.userId(), request));
+    }
+
+    @DeleteMapping("/me")
+    public ApiResponse<Void> delete(@AuthenticationPrincipal UserPrincipal principal) {
+        merchantService.deleteMe(principal.userId());
+        return ApiResponse.success(null);
+    }
 }

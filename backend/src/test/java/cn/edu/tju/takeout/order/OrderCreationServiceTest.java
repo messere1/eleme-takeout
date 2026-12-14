@@ -37,7 +37,8 @@ class OrderCreationServiceTest {
     @BeforeEach
     void setUp() {
         orderService = new OrderService(
-                orderMapper, cartMapper, productMapper, shopMapper, userMapper, merchantMapper);
+                orderMapper, cartMapper, productMapper, shopMapper, userMapper, merchantMapper,
+                java.time.Clock.systemDefaultZone());
     }
 
     @Test

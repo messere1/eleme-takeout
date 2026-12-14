@@ -19,7 +19,9 @@ import jakarta.validation.Valid;
 public class OrderController {
     private final OrderService orderService;
 
-    public OrderController(OrderService orderService) { this.orderService = orderService; }
+    public OrderController(OrderService orderService) {
+        this.orderService = orderService;
+    }
 
     @PostMapping
     public ApiResponse<OrderView> create(
@@ -50,29 +52,5 @@ public class OrderController {
             @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long orderId) {
         return ApiResponse.success(
                 orderService.getDetail(principal.userId(), principal.role(), orderId));
-    }
-
-    @PostMapping("/{orderId}/cancel")
-    public ApiResponse<OrderView> cancel(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long orderId) {
-        return ApiResponse.success(orderService.cancel(principal.userId(), orderId));
-    }
-
-    @PostMapping("/{orderId}/accept")
-    public ApiResponse<OrderView> accept(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long orderId) {
-        return ApiResponse.success(orderService.accept(principal.userId(), orderId));
-    }
-
-    @PostMapping("/{orderId}/confirm")
-    public ApiResponse<OrderView> confirm(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long orderId) {
-        return ApiResponse.success(orderService.confirmReceived(principal.userId(), orderId));
-    }
-
-    @PostMapping("/{orderId}/pay")
-    public ApiResponse<OrderView> pay(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long orderId) {
-        return ApiResponse.success(orderService.pay(principal.userId(), orderId));
     }
 }
