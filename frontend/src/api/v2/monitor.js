@@ -1,4 +1,4 @@
-// API 统计与告警（契约：docs/api-v2.0.md §6）。看板 HTML 由服务端 8888 端口单独提供。
+// API 统计与告警（契约：docs/api/api-v2.0.md §6）。看板 HTML 由服务端 8888 端口单独提供。
 import { get, patch, post } from './client'
 
 export function listMetrics({ from, to, method, route, bucketSeconds, page, size } = {}) {

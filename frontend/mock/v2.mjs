@@ -1,4 +1,4 @@
-// V2 本地联调桩：严格按 docs/api-v2.0.md 的路径、字段与响应包装返回。
+// V2 本地联调桩：严格按 docs/api/api-v2.0.md 的路径、字段与响应包装返回。
 // 仅覆盖前端页面用到的读写接口；真实后端就绪后直接删掉这条 proxy 即可。
 // 用法：node mock/v2.mjs
 import { createServer } from 'node:http'

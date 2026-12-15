@@ -51,7 +51,7 @@ npm test         # 全量测试
 - 后端接口统一使用 `/api/v1` 前缀。
 - 分页、过滤和排序参数通过 Query 参数传递。
 - 以统一响应结构 `code`、`msg`、`data` 对接后端。
-- 重构说明与设计模式落点见 [前端模块重构说明](../docs/frontend-refactoring.md)。
+- 重构说明与设计模式落点见 [前端模块重构说明](../docs/design/frontend-refactoring.md)。
 
 ## TDD 与提交规范
 
@@ -78,8 +78,8 @@ npm test         # 全量测试
 
 - [项目总览](../README.md)
 - [后端说明](../backend/README.md)
-- [API 接口文档 V2](../docs/api-contract-v2.md)
-- [店铺推荐算法说明](../docs/recommendation.md)
+- [API 接口文档 V2](../docs/api/api-contract-v2.md)
+- [店铺推荐算法说明](../docs/design/recommendation.md)
 - [前端测试约定](TESTING.md)
 
 ## 需求依据

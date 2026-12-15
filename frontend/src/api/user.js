@@ -1,4 +1,4 @@
-// 用户资料接口。契约：docs/api-contract-v1.md §4.3/§4.4（需 CUSTOMER 登录，身份取自 token）。
+// 用户资料接口。契约：docs/api/api-contract-v1.md §4.3/§4.4（需 CUSTOMER 登录，身份取自 token）。
 import { http } from './http'
 
 export function getProfile() {

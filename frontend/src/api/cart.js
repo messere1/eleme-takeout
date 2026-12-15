@@ -1,4 +1,4 @@
-// 购物车接口。契约：docs/api-contract-v1.md §7（需 CUSTOMER 登录，身份取自 token）。
+// 购物车接口。契约：docs/api/api-contract-v1.md §7（需 CUSTOMER 登录，身份取自 token）。
 import { http } from './http'
 
 export function getCart() {

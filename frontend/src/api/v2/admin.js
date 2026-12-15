@@ -1,4 +1,4 @@
-// 管理员端：钱包规则、授信、状态的写操作（契约：docs/api-v2.0.md §3.1）。
+// 管理员端：钱包规则、授信、状态的写操作（契约：docs/api/api-v2.0.md §3.1）。
 import { get, patch, post } from './client'
 
 export function listWalletRules({ page, size } = {}) {

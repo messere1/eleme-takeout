@@ -1,4 +1,4 @@
-// 虚拟钱包接口（契约：docs/api-v2.0.md §3）。
+// 虚拟钱包接口（契约：docs/api/api-v2.0.md §3）。
 // 金额一律按 CNY 字符串传输，比例用整数基点；写接口由 client 自动补 Idempotency-Key。
 import { get, post } from './client'
 

@@ -1,6 +1,6 @@
 # 前端测试约定
 
-前端测试与后端完全分离：Vitest + jsdom + @vue/test-utils，mock 掉 api 模块即可测页面行为，**不需要后端运行或 mvn**。后端接口字段以 `docs/api-contract-v1.md` 为准。
+前端测试与后端完全分离：Vitest + jsdom + @vue/test-utils，mock 掉 api 模块即可测页面行为，**不需要后端运行或 mvn**。后端接口字段以 `docs/api/api-contract-v1.md` 为准。
 
 ## 运行命令（frontend/ 目录）
 
@@ -28,7 +28,7 @@ frontend/src/
 
 ## 提交规范
 
-沿用后端 TDD 约定（`docs/phase-1-baseline.md`）：
+沿用后端 TDD 约定（`docs/testing/phase-1-baseline.md`）：
 
 - 测试提交：`test(FR-xxx): <页面> red baseline`
 - 实现提交：`feat(FR-xxx): <页面>`

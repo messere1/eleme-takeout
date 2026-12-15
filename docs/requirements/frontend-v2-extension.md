@@ -45,7 +45,7 @@ npm run dev
 
 ## 3. 前端使用的 V2 接口
 
-接口契约见 `docs/api-v2.0.md`。前端在 `src/api/v2/` 下按领域拆分，全部通过 `createHttpClient({ baseURL: '/api/v2' })` 调用：
+接口契约见 `docs/api/api-v2.0.md`。前端在 `src/api/v2/` 下按领域拆分，全部通过 `createHttpClient({ baseURL: '/api/v2' })` 调用：
 
 | 模块 | 主要接口 |
 | --- | --- |
@@ -104,4 +104,4 @@ npm run dev
 
 - 后端未实现 V2 接口，因此 `npm run dev` 必须同时启动 `npm run mock` 才能看到 V2 页面数据。
 - mock 数据保存在内存，重启 `npm run mock` 会重置（种子评价/会话会重新生成）。
-- V2 页面的数据校验以后端契约为准；mock 的字段与 `docs/api-v2.0.md` 保持一致，接口上线后可直接切换代理。
+- V2 页面的数据校验以后端契约为准；mock 的字段与 `docs/api/api-v2.0.md` 保持一致，接口上线后可直接切换代理。

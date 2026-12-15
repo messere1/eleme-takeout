@@ -1,7 +1,7 @@
-// 契约：docs/api-contract-v1.md §2/§9 —— 成功 code===0；错误码为字符串；
+// 契约：docs/api/api-contract-v1.md §2/§9 —— 成功 code===0；错误码为字符串；
 // 校验失败 data.fieldErrors；401 AUTH_INVALID/AUTH_EXPIRED 需清理登录态并跳登录。
 //
-// V2 契约（docs/api-v2.0.md §1）沿用同一外层包装，只是前缀换成 /api/v2，
+// V2 契约（docs/api/api-v2.0.md §1）沿用同一外层包装，只是前缀换成 /api/v2，
 // 因此这里抽出一份客户端工厂，V1/V2 各自持有独立 axios 实例（baseURL 不同），
 // 拦截器语义完全一致，避免两套错误处理漂移。
 import axios from 'axios'

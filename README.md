@@ -19,7 +19,7 @@ eleme-takeout/
 ├── frontend/     Vue 3 前端工程与前端说明
 ├── backend/      Spring Boot 后端工程与后端说明
 ├── database/     表结构演进脚本与演示数据
-├── docs/         API 契约、测试记录与验收材料
+├── docs/         文档（按 requirements/api/design/testing/deployment/process 分类）
 ├── srs/          需求规格说明
 ├── scripts/      联调与冒烟脚本
 └── README.md     项目总览
@@ -27,17 +27,20 @@ eleme-takeout/
 
 - [前端说明](frontend/README.md)
 - [后端说明](backend/README.md)
-- [中级实践 API 接口文档 V2.0](docs/api-v2.0.md)（设计评审稿）
-- [现有 API 接口清单](docs/api-baseline-c7b8484.md)（实现基线）
-- [综合实践 API 契约 V2](docs/api-contract-v2.md)（历史记录）
-- [API 接口文档 V1](docs/api-contract-v1.md)（历史版本，仅用于回归追踪）
-- [店铺推荐算法说明](docs/recommendation.md)
-- [第三阶段完整测试用例](docs/phase-3-complete-test-cases.md)
-- [第二阶段联调最终记录（2026-09-14）](docs/phase-2-integration-final-2026-09-14.md)
-- [浏览器兼容性检查（2026-09-14）](docs/browser-compatibility-check-2026-09-14.md)
-- [前后端最终测试记录（2026-09-08）](docs/final-test-report-2026-09-08.md)
+- [项目文档索引](docs/README.md)（按需求、接口、设计、测试、部署、过程分类）
+- [需求文档 V1.1](docs/requirements/轻量级外卖服务平台-需求文档.docx)
+- [中级实践 API 接口文档 V2.1](docs/api/api-v2.0.md)（含前端扩展接口）
+- [现有 API 接口清单](docs/api/api-baseline-c7b8484.md)（实现基线）
+- [综合实践 API 契约 V2](docs/api/api-contract-v2.md)（历史记录）
+- [API 接口文档 V1](docs/api/api-contract-v1.md)（历史版本，仅用于回归追踪）
+- [店铺推荐算法说明](docs/design/recommendation.md)
+- [前端模块重构说明](docs/design/frontend-refactoring.md)
+- [第三阶段完整测试用例](docs/testing/phase-3-complete-test-cases.md)
+- [第二阶段联调最终记录（2026-09-14）](docs/testing/phase-2-integration-final-2026-09-14.md)
+- [浏览器兼容性检查（2026-09-14）](docs/testing/browser-compatibility-check-2026-09-14.md)
+- [前后端最终测试记录（2026-09-08）](docs/testing/final-test-report-2026-09-08.md)
 
-`docs/` 集中存放数据库设计、API 文档、架构设计、TDD 测试报告、需求迭代记录、团队分工、开发日志和交叉验收材料。
+`docs/` 按目录分类存放需求、接口契约、设计、测试与验收、部署和项目过程材料，详细清单见 [docs/README.md](docs/README.md)。
 
 ## 技术栈
 
@@ -86,7 +89,7 @@ npm install && npm run dev                                             # → :51
 - 退款申请与审核
 - 骑手接单与配送
 - 管理员治理（用户/商家/商品/订单/退款）
-- 店铺推荐：按搜索历史与下单历史个性化排序，见 [算法说明](docs/recommendation.md)
+- 店铺推荐：按搜索历史与下单历史个性化排序，见 [算法说明](docs/design/recommendation.md)
 - 前后端联调、异常提示与数据校验
 
 ## TDD 工作流
@@ -118,7 +121,7 @@ npm install && npm run dev                                             # → :51
 - 后端统一返回 `code`、`msg`、`data`。
 - 登录、取消订单等明确业务动作允许采用动作型子路径。
 
-现有接口见 [API 接口清单](docs/api-baseline-c7b8484.md)，新增接口见 [V2.0 设计](docs/api-v2.0.md)。
+现有接口见 [API 接口清单](docs/api/api-baseline-c7b8484.md)，新增接口见 [V2.0 设计](docs/api/api-v2.0.md)。
 
 ## 需求依据
 

@@ -1,4 +1,4 @@
-// 积分（契约：docs/api-v2.0.md §5）。积分与数量均为整数，兑换用商城商品积分价。
+// 积分（契约：docs/api/api-v2.0.md §5）。积分与数量均为整数，兑换用商城商品积分价。
 import { get, patch, post } from './client'
 
 export function getMyPoints() {

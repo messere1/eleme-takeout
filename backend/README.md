@@ -21,7 +21,7 @@
 - 退款申请与审核
 - 骑手接单与配送
 - 管理员治理接口
-- 店铺推荐：召回 → 打分 → 重排三段式流水线，见 [算法说明](../docs/recommendation.md)
+- 店铺推荐：召回 → 打分 → 重排三段式流水线，见 [算法说明](../docs/design/recommendation.md)
 - 统一响应、参数校验和全局异常处理
 - 数据库设计、接口测试、回归测试和联调支持
 
@@ -71,7 +71,7 @@ Controller 不承载复杂业务逻辑；高频公共能力通过统一异常处
 - 使用标准 HTTP 状态码，并统一返回 `code`、`msg`、`data`。
 - 分页、过滤和排序使用 Query 参数。
 
-现行契约见 [API 接口文档 V2](../docs/api-contract-v2.md)，README 中的约定不替代正式 API 文档。
+现行契约见 [API 接口文档 V2](../docs/api/api-contract-v2.md)，README 中的约定不替代正式 API 文档。
 
 ## TDD 与提交规范
 
@@ -98,9 +98,9 @@ Controller 不承载复杂业务逻辑；高频公共能力通过统一异常处
 
 - [项目总览](../README.md)
 - [前端说明](../frontend/README.md)
-- [API 接口文档 V1](../docs/api-contract-v1.md)
-- [API 接口文档 V2](../docs/api-contract-v2.md)
-- [店铺推荐算法说明](../docs/recommendation.md)
+- [API 接口文档 V1](../docs/api/api-contract-v1.md)
+- [API 接口文档 V2](../docs/api/api-contract-v2.md)
+- [店铺推荐算法说明](../docs/design/recommendation.md)
 
 ## 需求依据
 

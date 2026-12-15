@@ -1,4 +1,4 @@
-// 退款结算（契约：docs/api-v2.0.md §4）。
+// 退款结算（契约：docs/api/api-v2.0.md §4）。
 // 三端列表共用同一对象 RefundSettlement，仅路径与可见范围不同；审批为 PATCH。
 import { get, patch, post } from './client'
 

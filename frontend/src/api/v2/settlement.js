@@ -1,4 +1,4 @@
-// 订单钱包结算（契约：docs/api-v2.0.md §4）。订单详情仍走 V1 接口。
+// 订单钱包结算（契约：docs/api/api-v2.0.md §4）。订单详情仍走 V1 接口。
 import { http as httpV1 } from '../http'
 import { get, post } from './client'
 

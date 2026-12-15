@@ -10,7 +10,7 @@
 - 时间格式：ISO 8601，例如 `2026-09-01T12:30:00`
 - 金额格式：JSON number，后端使用两位小数的 `BigDecimal`
 - 需求基线：`srs/软件需求规格说明书-SRS-V1.4.docx`
-- 当前状态：V1.4 契约已确认；新增缺口由失败测试跟踪，详见 `srs-v1.4-test-impact-analysis.md`
+- 当前状态：V1.4 契约已确认；新增缺口由失败测试跟踪，详见 `../testing/srs-v1.4-test-impact-analysis.md`
 
 本文档以 SRS V1.4 为契约依据。当前 Controller 或前端调用与本文不一致时，以本文和 SRS 为准，先提交失败测试，再由功能负责人修改实现。文件名暂保留 `api-contract-v1.md`，避免已有链接失效。
 

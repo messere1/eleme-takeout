@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本与日期 | V2.0 设计评审稿，2026-12-07 |
+| 版本与日期 | V2.1（含前端扩展接口），2026-12-15 |
 | 课程依据 | 《26271-软件工程中级实践-任务书》第二部分第 1–4 项，第 1–5 页 |
-| 实现基线 | `main@c7b8484`，见 [现有 API 接口清单](./api-baseline-c7b8484.md) |
-| 接口版本 | 现有接口保留 `/api/v1`。新增和改变资金语义的接口使用 `/api/v2` |
+| 实现基线 | `main@bc2c0d8`（含 V2 门店改版与前端模块重构）；既有接口清单见 [现有 API 接口清单](./api-baseline-c7b8484.md) |
+| 接口版本 | 现有接口保留 `/api/v1`。新增、改变资金语义及前端扩展接口使用 `/api/v2` |
 
 ## 1. 范围与状态
 
@@ -15,8 +15,11 @@
 | 二.2 虚拟钱包 | 余额、交易、充值提现、规则、冻结解冻、VIP 透支和利息 | §3–4 为待实现契约 |
 | 二.3 积分管理 | 积分账户、有效期批次、可配置规则、订单抵扣、商城兑换及异步发放 | §4–5 为待实现契约 |
 | 二.4 API 监控告警 | 按接口统计 TPS、配置阈值、查询告警及独立浏览器看板 | §6 为待实现契约 |
+| 前端扩展 | 红包卡券、评价与商家回复、三方消息会话、评价图片上传 | §7–9 为前端扩展契约，当前由前端接口封装与 `frontend/mock/v2.mjs` 提供联调；后端实现后沿用同一路径与字段 |
 
 充值、提现使用模拟通道。奖励、手续费和授信参数由管理员配置。
+
+§3–6 对应任务书要求；§7–9 为当前前端已实现并被需求文档 V1.1 纳入的扩展能力，二者共同构成前端联调依据。
 
 ## 2. 公共协议
 
@@ -25,6 +28,7 @@
 - 新接口时间点使用带时区 ISO 8601，例如 `2026-12-07T08:15:30Z`。旧响应继续沿用原时间格式。时间范围采用 `[from,to)`。列表默认 `page=1&size=20`，大小 1–100，返回 `items,page,size,total,totalPages`，空页返回空数组。按时间倒序的列表用唯一 ID 作次级排序键。
 - 表中输入字段默认必填，带 `?` 的字段可省略。路径 ID 均必填。读取默认 200，创建默认 201，更新默认 200。已有交易的同键重放返回首次成功时的状态码及业务结果。
 - 标记 **K** 的写接口要求 `Idempotency-Key` 请求头，值为 1–128 个可见 ASCII 字符。服务端按角色、调用者、方法和实际目标路径隔离。同键同请求重放，同键异请求返回 409。请求处理中返回可重试的 409。业务记录与幂等结果同事务提交。订单支付、退款、发积分等还须按业务来源编号去重，避免换键重复执行。
+- 红包卡券、评价与消息会话等前端扩展接口同样位于 `/api/v2` 下，统一使用本节公共协议、响应包装、幂等与错误码；其字段、规则与失败响应见 §7–9。
 
 ```json
 {"code":0,"msg":"success","data":{"availableAmount":"82.50","currency":"CNY"},"traceId":"demo-a103"}
@@ -41,7 +45,7 @@
 | 403 | `FORBIDDEN` | 角色或资源归属不符 |
 | 404 | `RESOURCE_NOT_FOUND` | 资源不存在 |
 | 405 | `METHOD_NOT_ALLOWED` | 路径存在但 HTTP 方法不支持 |
-| 409 | `BUSINESS_CONFLICT` | 订单、商品、提现或退款状态不允许此操作 |
+| 409 | `BUSINESS_CONFLICT` | 订单、商品、提现、退款、红包或评价状态不允许此操作 |
 | 409 | `IDEMPOTENCY_CONFLICT` / `REQUEST_IN_PROGRESS` | 同键不同内容或首笔仍在处理 |
 | 409 | `INSUFFICIENT_FUNDS` / `WALLET_RESTRICTED` | 余额或额度不足、账户受限 |
 | 409 | `INSUFFICIENT_POINTS` / `QUOTE_EXPIRED` / `VERSION_CONFLICT` | 积分不足、结算报价失效、配置版本冲突 |
@@ -179,8 +183,8 @@ Content-Type: application/json
 | `GET /admin/point-rules` | 管理员 | `kind?,channel?,page?,size?` | Page of PointRule，含历史版本 |
 | **K** `POST /admin/point-rules` | 管理员 | PointRule 写入字段 | PointRule |
 | `PATCH /admin/point-rules/{ruleId}` | 管理员 | `enabled,expectedVersion` | PointRule，新版本即时生效，保留历史 |
-| **K** `POST /admin/points/mall/items` | 管理员 | `name,pointsPrice,stock,enabled` | MallItem |
-| `PATCH /admin/points/mall/items/{itemId}` | 管理员 | `name,pointsPrice,stock,enabled,expectedVersion` | MallItem |
+| **K** `POST /admin/points/mall/items` | 管理员 | `name,pointsPrice,stock,enabled,kind?,couponAmount?,minSpend?,validDays?` | MallItem |
+| `PATCH /admin/points/mall/items/{itemId}` | 管理员 | `name,pointsPrice,stock,enabled,expectedVersion,kind?,couponAmount?,minSpend?,validDays?` | MallItem |
 
 ### 5.2 字段与规则
 
@@ -189,11 +193,12 @@ Content-Type: application/json
 | PointEntry | `id,type,delta,balanceAfter,businessId,ruleVersion,createdAt`。类型 `EARN/SPEND/EXPIRE/RETURN/REVOKE/OFFSET`。数量为整数，`delta` 可正可负 |
 | PointLot | `id,sourceEntryId,grantedPoints,remainingPoints,expiresAt`。已用或已过期批次不计入可用积分 |
 | PointRule | `ruleId,version,kind,channel,enabled,effectiveFrom,effectiveTo,priority,config`。创建时由服务端生成 ID 和版本。同渠道有效期可重叠，由 `priority` 较大者优先，同优先级取较新版本 |
-| MallItem | `itemId,name,pointsPrice,stock,enabled,version`。名称 1–80 字符，积分单价正整数，库存非负整数 |
-| Redemption | `id,itemId,itemName,quantity,usedPoints,status,createdAt`。扣除库存及积分后为 `SUCCEEDED` |
+| MallItem | `itemId,name,pointsPrice,stock,enabled,version,kind?,couponAmount?,minSpend?,validDays?`。名称 1–80 字符，积分单价正整数，库存非负整数。红包类商品 `kind=COUPON` 时扩展 `couponAmount`（正金额字符串）、`minSpend`（非负金额字符串，0 表示无门槛）、`validDays`（1–3650 天，默认 30） |
+| Redemption | `id,itemId,itemName,quantity,usedPoints,status,createdAt,coupon?`。扣除库存及积分后为 `SUCCEEDED`；兑换红包类商品成功时 `coupon` 为新生成的红包对象 |
 
 - `kind=EARN` 时渠道为 `ORDER_COMPLETED/REVIEW_PUBLISHED/CAMPAIGN_COMPLETED`。配置字段 `fixedPoints,pointsPerYuan,validDays`，前两项非负整数，至少一项大于零，有效期 1–3650 天。订单按实付金额乘兑换比例向下取整，再加固定积分，评论和活动使用固定积分。活动可借助规则生效窗口和优先级调整。评论及活动来源仅由相应业务模块产生。
 - `kind=REDEEM` 时渠道为 `ORDER_CHECKOUT`。配置字段 `pointsPerYuan,maxDiscountBps`，转换比率为正整数，比例上限 0–9999。抵扣额按分向下取整且至少保留 0.01 元应付。请求积分超过限额或换算为零时返回 400，余额不足返回 409。商城消费以商城商品积分价为准。
+- 商城商品可为红包类：`kind=COUPON` 时配置 `couponAmount,minSpend,validDays`；兑换成功除生成 `Redemption` 外，同时生成 `status=UNUSED,source=POINTS` 的红包并通过 `Redemption.coupon` 返回。红包的核销与使用规则见 §7。
 - 扣减时按 `expiresAt ASC,id ASC` 优先使用最早到期批次。在提交事务内复核批次有效期和余量。批次到期即失去可用性，定时任务补登记过期流水。商城库存及积分须同时变更，库存不足、下架或积分不足时均无部分扣减。
 - 积分模块集中维护规则和账本。业务异步事件字段为 `eventId,eventType,businessId,userId,occurredAt,eligiblePaidAmount`，金额仅订单完成事件适用。以事件 ID 和业务来源组合去重。事件入库与订单提交同事务，消费失败可重试，重复投递无二次到账。规则按业务发生时间匹配，`expiresAt` 依规则有效期和发生时点生成。退款先于发放事件到达时，按已核准退款后的应发净额结算。内部事件不开放给浏览器。
 
@@ -250,7 +255,119 @@ Content-Type: application/json
 | `GET /admin/api-alert-events` | 400 `VALIDATION_ERROR`：规则 ID、时间区间或分页非法。503 `SERVICE_UNAVAILABLE`：事件存储不可用 | 未匹配返回空页 |
 | `GET /apistat`（端口 8888） | 405：方法不支持。503：采样数据源不可用 | 使用 HTML 提示。邮件发送失败只更新对应通道为 `FAILED`，原告警仍可查询 |
 
-## 7. 联调与验收
+## 7. 红包卡券（前端扩展）
+
+> 本节为当前前端已实现的红包卡券契约，由 `frontend/src/api/v2/coupons.js` 调用、`frontend/mock/v2.mjs` 联调；后端实现后沿用本节路径与字段。统一遵循 §2 公共协议。
+
+### 7.1 接口
+
+| 方法及路径 | 角色 | 请求 | 成功 data |
+| --- | --- | --- | --- |
+| `GET /coupons` | 顾客 | `status?,page?,size?` | Page of Coupon，仅本人；`status` 可取 `UNUSED/USED/EXPIRED` |
+| **K** `POST /coupons/{couponId}/use` | 顾客 | `orderId` 正整数 | Coupon，状态置为 `USED`，回填 `usedOrderId,usedAt` |
+
+### 7.2 对象字段
+
+| 对象 | 字段 |
+| --- | --- |
+| Coupon | `couponId,title,amount,minSpend,status,source,expiresAt,createdAt,usedOrderId?,usedAt?`。`status`：已核销为 `USED`；未核销且当前时间超过 `expiresAt` 展示为 `EXPIRED`；其余为 `UNUSED`。`source` 固定 `POINTS`；`minSpend=0` 表示无门槛 |
+| MallItem（红包类） | 在 §5.2 MallItem 字段基础上扩展 `kind=COUPON,couponAmount,minSpend,validDays`；`couponAmount` 为正金额字符串，`validDays` 为 1–3650 天 |
+| Redemption.coupon | 兑换红包类商品成功时返回的红包对象，结构同 Coupon |
+
+### 7.3 规则与失败响应
+
+- 列表排序：`UNUSED` 按 `expiresAt` 升序；`USED/EXPIRED` 按 `createdAt` 降序。
+- 红包仅由积分商城兑换产生，不可提现、转让或叠加。收银台按 `minSpend ≤ 订单金额` 过滤并单选一张；抵扣金额为 `min(订单金额, amount)`，实付金额为 `max(0, 订单金额 - 抵扣金额)`。核销与 V1 支付为两次请求，核销失败必须中止支付。
+- 核销成功后状态置 `USED` 并记录订单号；重复核销、已过期或并发核销失败返回 409 `BUSINESS_CONFLICT`；失败不改变红包状态。
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `GET /coupons` | 400 `VALIDATION_ERROR`：状态或分页非法 | 有效筛选无结果返回空页 |
+| `POST /coupons/{couponId}/use` | 400 `VALIDATION_ERROR`：缺少或非法 `orderId`。403 `FORBIDDEN`：非本人红包。404 `RESOURCE_NOT_FOUND`：红包不存在。409 `BUSINESS_CONFLICT`：红包已使用、已过期或并发核销失败 | 失败不改变红包状态；成功后写入 `usedOrderId,usedAt` |
+
+## 8. 评价与商家回复（前端扩展）
+
+> 本节为当前前端已实现的评价契约，由 `frontend/src/api/v2/reviews.js` 调用、`frontend/mock/v2.mjs` 联调；统一遵循 §2 公共协议。
+
+### 8.1 接口
+
+| 方法及路径 | 角色 | 请求 | 成功 data |
+| --- | --- | --- | --- |
+| `GET /shops/{shopId}/reviews` | 公开 | `page?,size?,score?` | 分页对象附加 `summary`：`{summary,items,page,size,total,totalPages}`，按 `createdAt` 倒序 |
+| `GET /reviews/tags` | 公开 | — | `string[]` 评价标签列表 |
+| `GET /orders/{orderId}/review` | 订单顾客 | — | Review 或 `null`（未评价） |
+| **K** `POST /orders/{orderId}/review` | 订单顾客 | `score,content,tags?,anonymous?,images?` | Review，创建成功 201 |
+| `GET /orders/review-status` | 顾客 | `orderIds`（逗号分隔正整数） | `{ [orderId]: { reviewed,reviewId?,completedAt? } }` |
+| `POST /reviews/images` | 顾客 | `multipart/form-data`，文件字段 `file` | `{ url }`；支持 JPG/PNG/WebP，单张 ≤5MB |
+| `GET /merchant/reviews` | 商家 | `shopId?,pending?,score?,page?,size?` | 分页对象附加 `summary`，仅本店评价 |
+| **K** `POST /merchant/reviews/{reviewId}/reply` | 商家 | `content` 1–200 字 | Review（更新 `reply`） |
+
+评价图片上传返回的 `url` 可通过 `GET /api/v2/uploads/{name}` 读取（当前由本地 mock 提供，后端实现时可映射为静态资源路径）。
+
+### 8.2 对象字段
+
+| 对象 | 字段 |
+| --- | --- |
+| Review | `reviewId,orderId,shopId,userId,userName,score,tags,content,anonymous,images,createdAt,reply`。`score` 为 1–5 整数；`content` 5–500 字；`tags` 最多 5 个；`images` 最多 3 个 URL；`anonymous=true` 时对外展示匿名用户；`reply` 为 ReviewReply 或 `null` |
+| ReviewReply | `content,createdAt`。`content` 1–200 字；每条评价至多一个回复对象，可在再次提交时更新 |
+| ReviewSummary | `total,avgScore,counts,repliedCount,tags`。`avgScore` 保留一位小数；`counts` 为 1–5 星分布；`repliedCount` 为已回复条数 |
+| ReviewStatus | `{ reviewed,reviewId?,completedAt? }`，按 `orderId` 索引 |
+
+### 8.3 规则与失败响应
+
+- 一单一评：`orderId` 唯一，重复提交返回 409；评价对象仅在订单评价成功后生成。
+- 评价标签来自 `GET /reviews/tags`；图片先通过 `POST /reviews/images` 上传取得 `url`，再随评价的 `images` 字段提交。
+- 订单完成（`COMPLETED`）后 7 天内且未评价的订单可评价；前端依据 `review-status` 展示评价入口，超时关闭。
+- 商家仅可查看和回复本店评价；回复更新后在店铺评价列表与评价结果中展示。
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `GET /shops/{shopId}/reviews` | 400 `VALIDATION_ERROR`：分页或 `score` 非法。404 `RESOURCE_NOT_FOUND`：店铺不存在 | 无评价时 `summary.total=0`，`items` 为空 |
+| `GET /orders/{orderId}/review` | 未评价返回 200 且 `data=null`；订单不存在返回 404 | 查询无写入 |
+| `POST /orders/{orderId}/review` | 400 `VALIDATION_ERROR`：评分、正文、标签或图片超限。403 `FORBIDDEN`：非本人订单。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：该订单已评价 | 失败不创建评价 |
+| `POST /reviews/images` | 400 `VALIDATION_ERROR`：缺少文件或超过 5MB。415 `UNSUPPORTED_MEDIA_TYPE`：非 JPG/PNG/WebP | 失败不保存图片 |
+| `GET /merchant/reviews` | 400 `VALIDATION_ERROR`：分页或筛选非法。403 `FORBIDDEN`：非商家 | 无评价返回空页与零概览 |
+| `POST /merchant/reviews/{reviewId}/reply` | 400 `VALIDATION_ERROR`：内容为空或超过 200 字。403 `FORBIDDEN`：非本店评价。404 `RESOURCE_NOT_FOUND`：评价不存在 | 失败不更新回复 |
+
+## 9. 消息会话（前端扩展）
+
+> 本节为当前前端已实现的三方消息契约，由 `frontend/src/api/v2/chat.js` 调用、`frontend/mock/v2.mjs` 联调；统一遵循 §2 公共协议。
+
+### 9.1 接口
+
+| 方法及路径 | 角色 | 请求 | 成功 data |
+| --- | --- | --- | --- |
+| `GET /chat/conversations` | 顾客·商家·骑手 | `role?,page?,size?` | Page of Conversation；按角色过滤，按 `lastAt` 倒序 |
+| `POST /chat/conversations` | 顾客 | `orderId,peerRole,orderNo?,shopId?,shopName?,riderId?,peerName?` | Conversation；`peerRole` 取 `MERCHANT/RIDER`，新建返回 201，复用已有会话返回 200 且 `reused=true` |
+| `GET /chat/conversations/{id}` | 会话参与方 | — | Conversation |
+| `GET /chat/conversations/{id}/messages` | 会话参与方 | `afterId?,page?,size?` | Page of Message；传 `afterId` 时仅返回该消息之后的新消息 |
+| **K** `POST /chat/conversations/{id}/messages` | 会话参与方 | `content,role` | Message；`content` 1–500 字，`role` 取 `CUSTOMER/MERCHANT/RIDER` |
+| **K** `POST /chat/conversations/{id}/read` | 会话参与方 | 空体 | `{ unread: 0 }` |
+| `GET /chat/unread-count` | 顾客·商家·骑手 | `role?` | `{ total }` 当前角色未读消息总数 |
+
+### 9.2 对象字段
+
+| 对象 | 字段 |
+| --- | --- |
+| Conversation | `id,orderId,orderNo,shopId,shopName,peerRole,peerName,riderId?,online,unread,lastMessage,lastAt,reused?`。会话按对端身份唯一：`peerRole=MERCHANT` 以 `shopId` 标识、`peerRole=RIDER` 以 `riderId` 标识；同一对端不同订单复用会话，仅更新最近订单上下文与 `lastMessage,lastAt` |
+| Message | `id,senderRole,senderName,content,createdAt`。`senderRole` 取 `CUSTOMER/MERCHANT/RIDER`；按时间正序返回 |
+| UnreadCount | `total`。当前角色所有会话未读数之和 |
+
+### 9.3 规则与失败响应
+
+- 会话列表按角色过滤：顾客查看全部会话，商家仅查看 `peerRole=MERCHANT`，骑手仅查看 `peerRole=RIDER`；按 `lastAt` 倒序，未读数合并统计。
+- 同一对端（商家或骑手）复用同一会话，不因订单不同重复创建；消息仅会话参与方可访问。
+- 发送成功后更新会话的 `lastMessage,lastAt`；进入会话上报已读后 `unread` 清零；前端每 2 秒以 `afterId` 增量拉取消息，每 15 秒刷新未读角标。
+
+| 接口 | 条件与响应 | 数据结果 |
+| --- | --- | --- |
+| `GET /chat/conversations`、`GET /chat/unread-count` | 400 `VALIDATION_ERROR`：`role`、分页非法。401 未认证 | 无会话返回空页，未读为 0 |
+| `POST /chat/conversations` | 400 `VALIDATION_ERROR`：`orderId` 非正整数或 `peerRole` 非法。403 `FORBIDDEN`：操作他人订单。404 `RESOURCE_NOT_FOUND`：关联订单不存在 | 失败不新建会话 |
+| `GET /chat/conversations/{id}`、`GET /chat/conversations/{id}/messages` | 403 `FORBIDDEN`：非会话参与方。404 `RESOURCE_NOT_FOUND`：会话不存在 | 不返回会话或消息 |
+| `POST /chat/conversations/{id}/messages` | 400 `VALIDATION_ERROR`：内容为空、超过 500 字或 `role` 非法。403 `FORBIDDEN`：非会话参与方。404 `RESOURCE_NOT_FOUND`：会话不存在 | 失败不写入消息 |
+| `POST /chat/conversations/{id}/read` | 403 `FORBIDDEN`：非会话参与方。404 `RESOURCE_NOT_FOUND`：会话不存在 | 失败不改变未读数 |
+
+## 10. 联调与验收
 
 | 场景 | 预期结果 |
 | --- | --- |
@@ -261,3 +378,6 @@ Content-Type: application/json
 | 积分 | 多渠道规则、批次到期、最早到期优先、重复和乱序事件、退款撤销和兑换并发库存可复核 |
 | 监控 | 同一路由不同 ID 聚合。阈值相等不告警，超限触发，冷却生效，邮件失败时业务响应正常 |
 | 权限与审计 | 跨账户查询、跨商户审批和越权改规则被拒绝，管理写入有版本检查和审计记录 |
+| 红包卡券 | 积分商城兑换红包进入卡券页，状态按可用/已使用/已过期展示；收银台按门槛过滤并一单一券；核销后状态变为 `USED` 并绑定订单；重复核销或过期返回 409 |
+| 评价与商家回复 | 一单一评；5 星评分、标签、5–500 字正文、匿名、最多 3 张图片；7 天评价窗口；商家回复 1–200 字后顾客可见；重复评价返回 409 |
+| 消息会话 | 会话按对端身份唯一、跨订单复用；`afterId` 增量拉取；消息 1–500 字；已读清零与未读角标；角色与会话隔离 |
