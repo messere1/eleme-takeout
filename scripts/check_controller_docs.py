@@ -6,7 +6,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DOC = ROOT / "docs/backend-refactoring.md"
+DOC = ROOT / "docs/v2.0/后端重构内容.md"
 SOURCE = ROOT / "backend/src/main/java/cn/edu/tju/takeout"
 BASE = re.compile(r'@RequestMapping\("([^"]+)"\)')
 ACTION = re.compile(r'@(Get|Post|Put|Patch|Delete)Mapping\b(?:\("([^"]+)"\))?')
@@ -27,7 +27,7 @@ def source_rows(path):
         if not method or block.lstrip().startswith("("):
             raise ValueError(f"请核对 {path} 中 {action.group()} 的注解或返回类型")
         route = f"{action[1].upper()} {base[1]}{action[2] or ''}"
-        yield path.stem, "../" + path.relative_to(ROOT).as_posix(), method[1], route
+        yield path.stem, "../../" + path.relative_to(ROOT).as_posix(), method[1], route
 
 
 def main():

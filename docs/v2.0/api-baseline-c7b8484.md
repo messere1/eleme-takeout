@@ -72,7 +72,7 @@
 
 - Shop 包含 `id,merchantId,shopName,notice,status,shopAddress,imageUrl,coverImageUrl,openingTime,closingTime`。结束时间早于开始表示跨日，起止相同拒绝。
 - BusinessCategory 包含 `id,name,defaultCategory,enabled`，表示平台经营品类。Category 包含 `id,shopId,name,sort`，表示店铺内商品分类，名称非空且最多 30 字符，排序为非负整数。
-- 登录顾客搜索成功可记入偏好，登录顾客店铺列表可按偏好重排。算法说明见 [店铺推荐](./recommendation.md)。
+- 登录顾客搜索成功可记入偏好，登录顾客店铺列表可按偏好重排。算法说明见 [店铺推荐](../recommendation.md)。
 
 ## 4. 商品
 
