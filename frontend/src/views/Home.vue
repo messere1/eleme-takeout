@@ -139,7 +139,10 @@ onMounted(() => {
 <style scoped>
 .flash-home {
   display: grid;
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* 吸顶搜索框 */
@@ -147,10 +150,12 @@ onMounted(() => {
   position: sticky;
   top: var(--brand-h, 3.6rem);
   z-index: 4;
+  width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.35rem 0.38rem 0.35rem 1rem;
+  gap: 0.55rem;
+  padding: 0.32rem 0.35rem 0.32rem 0.9rem;
   background: #ffffff;
   border: 2px solid #ff6a00;
   border-radius: 999px;
@@ -186,11 +191,14 @@ onMounted(() => {
 
 .browse-block {
   height: var(--browse-h, auto);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: thin;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.9rem;
+  min-width: 0;
+  max-width: 100%;
   padding-bottom: 0.75rem;
 }
 
@@ -198,8 +206,10 @@ onMounted(() => {
 .recommend,
 .shop-feed {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
+  max-width: 100%;
   flex: 0 0 auto;
 }
 .section-head,
@@ -273,5 +283,22 @@ onMounted(() => {
   .shop-stream {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 768px) {
+  .browse-block {
+    height: auto;
+    overflow: visible;
+    gap: 0.75rem;
+    padding-bottom: 0.5rem;
+  }
+  .search-box {
+    top: calc(var(--brand-h, 5.2rem) + 0.25rem);
+  }
+}
+@media (max-width: 640px) {
+  .search-placeholder { font-size: 0.82rem; }
+  .search-action { padding: 0.42rem 0.95rem; font-size: 0.8rem; }
+  .recommend-title, .section-title { font-size: 1.06rem; font-weight: 600; }
+  .shop-stream { gap: 0.65rem; }
 }
 </style>

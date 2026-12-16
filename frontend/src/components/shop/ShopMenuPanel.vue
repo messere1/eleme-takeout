@@ -149,7 +149,28 @@ const emit = defineEmits(['select-category', 'scroll-products', 'add'])
 @media (max-width: 960px) {
   .product-list { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 560px) {
-  .cat-rail { width: 4.8rem; padding: 0.25rem; }
+@media (max-width: 640px) {
+  .shop-body { gap: 0.45rem; }
+  .cat-rail {
+    width: 4.9rem;
+    height: auto;
+    max-height: 68dvh;
+    top: calc(var(--brand-h, 5rem) + 0.35rem);
+    padding: 0.25rem;
+    border-radius: 10px;
+  }
+  .cat-tab {
+    padding: 0.52rem 0.25rem;
+    font-size: 0.76rem;
+    border-radius: 8px;
+  }
+  .prod-scroll {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+    gap: 0.55rem;
+  }
+  .product-list { gap: 0.55rem; }
 }
 </style>

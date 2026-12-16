@@ -35,4 +35,9 @@ function logout() {
   min-height: calc(100vh - 6rem);
 }
 .shell.storefront { max-width: 76rem; }
+@media (max-width: 720px) {
+  .shell {
+    padding: 0.65rem 0.65rem calc(4.7rem + env(safe-area-inset-bottom, 0px));
+  }
+}
 </style>

@@ -439,6 +439,13 @@ onMounted(async () => {
   font-size: 0.82rem;
 }
 @media (max-width: 520px) {
+  .me-header { padding: 1rem 0.95rem; gap: 0.75rem; border-radius: 14px; }
+  .me-avatar { width: 3.1rem; height: 3.1rem; }
+  .me-name { font-size: 1.08rem; }
+  .me-banner { padding: 0.82rem 0.95rem; border-radius: 14px; }
+  .me-banner strong { font-size: 0.94rem; }
+  .me-card { padding: 0.88rem 0.9rem; border-radius: 14px; }
+  .entry-label { font-size: 0.73rem; }
   .wallet-grid,
   .func-grid {
     grid-template-columns: repeat(2, 1fr);

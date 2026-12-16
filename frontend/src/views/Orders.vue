@@ -349,9 +349,22 @@ onMounted(load)
   color: #e34d1c;
   font-size: 0.9rem;
 }
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .orders-page {
-    padding: 1rem;
+    padding: 0.85rem 0.75rem;
+    border-radius: 14px;
+  }
+  .orders-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.35rem;
+  }
+  .orders-tabs::-webkit-scrollbar { display: none; }
+  .orders-tab {
+    flex-shrink: 0;
+    padding: 0.32rem 0.75rem;
+    font-size: 0.82rem;
   }
 }
 </style>

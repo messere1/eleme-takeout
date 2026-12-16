@@ -94,9 +94,31 @@ const emit = defineEmits(['select'])
 .chip-label {
   font-size: 0.79rem;
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
+  .channel-card {
+    padding: 0.55rem 0.4rem;
+    border-radius: 14px;
+  }
+  .channel {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.3rem 0.15rem;
+    overflow: visible;
+  }
   .channel-chip {
-    flex-basis: 4.5rem;
+    flex: none;
+    min-width: 0;
+    padding: 0.38rem 0.15rem;
+    gap: 0.3rem;
+    border-radius: 10px;
+  }
+  .chip-emoji {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.35rem;
+  }
+  .chip-label {
+    font-size: 0.73rem;
   }
 }
 </style>

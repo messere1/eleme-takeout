@@ -283,4 +283,15 @@ onMounted(async () => {
   text-align: center;
   padding: 1.5rem 0;
 }
+@media (max-width: 640px) {
+  .shop-page {
+    padding: 0.65rem 0.6rem 0.9rem;
+    gap: 0.65rem;
+    border-radius: 14px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .shop-topbar { gap: 0.4rem; }
+  .back-home, .topbar-link { font-size: 0.78rem; padding: 0.28rem 0.68rem; }
+}
 </style>

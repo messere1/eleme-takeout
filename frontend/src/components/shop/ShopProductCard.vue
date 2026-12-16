@@ -206,7 +206,31 @@ const emit = defineEmits(['add'])
   box-shadow: none;
   cursor: not-allowed;
 }
-@media (max-width: 560px) {
-  .dish-media { width: 5rem; height: 5rem; }
+@media (max-width: 640px) {
+  .product-card {
+    gap: 0.55rem;
+    padding: 0.58rem;
+    border-radius: 12px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .dish-media { width: 4.55rem; height: 4.55rem; }
+  .dish-thumb { border-radius: 9px; font-size: 2rem; }
+  .dish-badge { font-size: 0.58rem; padding: 0.06rem 0.28rem; }
+  .product-info { gap: 0.16rem; }
+  .product-name {
+    font-size: 0.88rem;
+    white-space: normal;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .product-desc { font-size: 0.72rem; -webkit-line-clamp: 1; }
+  .product-stats { font-size: 0.68rem; gap: 0.35rem; flex-wrap: wrap; }
+  .product-foot { gap: 0.3rem; padding-top: 0.15rem; }
+  .product-price { font-size: 0.98rem; }
+  .in-cart-pill { font-size: 0.64rem; padding: 0.04rem 0.3rem; }
+  .add-btn { padding: 0.3rem 0.62rem; font-size: 0.74rem; white-space: nowrap; }
 }
 </style>

@@ -50,6 +50,8 @@ function isFilterActive(key, props) {
   justify-content: space-between;
   gap: 0.6rem;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   background: #ffffff;
   border-radius: 14px;
   padding: 0.55rem 0.8rem;
@@ -60,6 +62,8 @@ function isFilterActive(key, props) {
   align-items: center;
   gap: 0.25rem;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .sort-tab {
   border: none;
@@ -74,13 +78,15 @@ function isFilterActive(key, props) {
 .sort-tab.active {
   background: #fff1e6;
   color: #ff4500;
-  font-weight: 700;
+  font-weight: 600;
 }
 .quick-filters {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .q-chip {
   border: 1px solid #e5e7eb;
@@ -96,6 +102,42 @@ function isFilterActive(key, props) {
   border-color: #ff6a00;
   background: #fff2e8;
   color: #e64500;
-  font-weight: 700;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding: 0.5rem 0.55rem;
+    border-radius: 12px;
+  }
+  .sort-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.12rem;
+    justify-content: space-between;
+  }
+  .sort-tabs::-webkit-scrollbar,
+  .quick-filters::-webkit-scrollbar { display: none; }
+  .sort-tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.76rem;
+    padding: 0.24rem 0.44rem;
+  }
+  .quick-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.35rem;
+  }
+  .q-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    padding: 0.22rem 0.6rem;
+  }
 }
 </style>

@@ -155,4 +155,10 @@ defineProps({
   padding: 0.06rem 0.38rem;
   white-space: nowrap;
 }
+@media (max-width: 640px) {
+  .recommend-card { flex: 0 0 10.8rem; border-radius: 13px; }
+  .rec-media { height: 6.2rem; }
+  .rec-body { padding: 0.5rem 0.6rem 0.6rem; gap: 0.28rem; }
+  .recommend-name { font-size: 0.86rem; }
+}
 </style>

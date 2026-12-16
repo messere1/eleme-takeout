@@ -82,4 +82,14 @@ const emit = defineEmits(['open'])
   font-size: 0.88rem;
   font-weight: 700;
 }
+@media (max-width: 640px) {
+  .shop-cart-bar {
+    width: calc(100% - 1.3rem);
+    padding: 0.42rem 0.46rem 0.42rem 0.95rem;
+    gap: 0.5rem;
+  }
+  .cart-summary { font-size: 0.82rem; }
+  .cart-total-num { font-size: 0.96rem; }
+  .cart-go { padding: 0.4rem 0.95rem; font-size: 0.82rem; }
+}
 </style>

@@ -57,13 +57,16 @@ const emit = defineEmits(['search', 'open-tile'])
 .hot-strip {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   flex-wrap: nowrap;
   overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
   scrollbar-width: none;
   flex: 0 0 auto;
   padding: 0.1rem 0;
 }
+.hot-strip::-webkit-scrollbar { display: none; }
 .hot-label {
   font-size: 0.74rem;
   font-weight: 700;
@@ -236,9 +239,34 @@ const emit = defineEmits(['search', 'open-tile'])
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .flash-hero {
-    min-height: 9.5rem;
+    min-height: 8.2rem;
+    border-radius: 14px;
+  }
+  .hero-brand {
+    padding: 0.95rem 1rem;
+    gap: 0.35rem;
+  }
+  .hero-brand h2 {
+    font-size: 1.2rem;
+  }
+  .hero-brand p {
+    font-size: 0.78rem;
+  }
+  .promo-tiles {
+    gap: 0.48rem;
+  }
+  .promo-tile {
+    padding: 0.68rem 0.75rem;
+    border-radius: 13px;
+    min-width: 0;
+  }
+  .tile-copy strong {
+    font-size: 0.88rem;
+  }
+  .tile-copy small {
+    font-size: 0.7rem;
   }
 }
 </style>

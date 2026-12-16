@@ -266,10 +266,45 @@ const homePath = computed(() => ({
 }
 @media (max-width: 720px) {
   .quick-pill { display: none; }
-  .location-wrap { max-width: 10.5rem; }
-  .brand-text h1 { font-size: 0.94rem; }
-}
-@media (max-width: 520px) {
-  .location-wrap { display: none; }
+  .brand-inner {
+    flex-wrap: wrap;
+    padding: 0.52rem 0.75rem;
+    gap: 0.45rem 0.6rem;
+  }
+  .brand-left {
+    display: contents;
+  }
+  .brand-title {
+    order: 1;
+  }
+  .brand-actions {
+    order: 2;
+    margin-left: auto;
+  }
+  .location-wrap {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100%;
+  }
+  .location-pill {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0.26rem 0.65rem;
+    font-size: 0.78rem;
+  }
+  .loc-text {
+    flex: 1;
+    text-align: left;
+  }
+  .brand-logo {
+    width: 1.95rem;
+    height: 1.95rem;
+    border-radius: 8px;
+  }
+  .brand-text h1 { font-size: 0.95rem; }
+  .nav-link.logout {
+    font-size: 0.78rem;
+    padding: 0.26rem 0.78rem;
+  }
 }
 </style>

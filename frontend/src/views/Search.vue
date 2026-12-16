@@ -341,4 +341,11 @@ const { keyword, results, searched, searching, message, localOnly, search, pickH
   font-weight: 600;
   cursor: pointer;
 }
+@media (max-width: 600px) {
+  .search-bar { padding: 0.28rem 0.32rem 0.28rem 0.7rem; }
+  .search-btn { padding: 0.4rem 0.9rem; font-size: 0.82rem; }
+  .result-card { gap: 0.68rem; padding: 0.72rem 0.75rem; border-radius: 13px; }
+  .result-thumb { width: 4.3rem; height: 4.3rem; border-radius: 10px; }
+  .result-enter { display: none; }
+}
 </style>

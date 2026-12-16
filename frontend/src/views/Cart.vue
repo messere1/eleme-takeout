@@ -423,7 +423,8 @@ onMounted(() => {
 }
 .address-row :deep(.el-input) {
   flex: 1;
-  min-width: 16rem;
+  min-width: 0;
+  width: 100%;
 }
 .cart-drawer-bar {
   position: sticky;

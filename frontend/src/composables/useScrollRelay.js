@@ -28,7 +28,10 @@ export function useScrollRelay({ currentPage, totalPages, loadMore }) {
   function maybeLoadMore() {
     const block = browseBlock.value
     if (!block) return
-    const nearBottom = block.scrollTop + block.clientHeight >= block.scrollHeight - 60
+    const isScrollableInner = block.scrollHeight > block.clientHeight + 4 && getComputedStyle(block).overflowY !== 'visible'
+    const nearBottom = isScrollableInner
+      ? block.scrollTop + block.clientHeight >= block.scrollHeight - 60
+      : window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120
     if (nearBottom && currentPage.value < totalPages.value) {
       loadMore(currentPage.value + 1)
     }
@@ -90,6 +93,7 @@ export function useScrollRelay({ currentPage, totalPages, loadMore }) {
     window.addEventListener('wheel', onWindowWheel, { passive: false })
     window.addEventListener('touchstart', onWindowTouchStart, { passive: true })
     window.addEventListener('touchmove', onWindowTouchMove, { passive: false })
+    window.addEventListener('scroll', maybeLoadMore, { passive: true })
     window.addEventListener('resize', measureShell)
   })
 
@@ -97,6 +101,7 @@ export function useScrollRelay({ currentPage, totalPages, loadMore }) {
     window.removeEventListener('wheel', onWindowWheel)
     window.removeEventListener('touchstart', onWindowTouchStart)
     window.removeEventListener('touchmove', onWindowTouchMove)
+    window.removeEventListener('scroll', maybeLoadMore)
     window.removeEventListener('resize', measureShell)
   })
 

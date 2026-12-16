@@ -223,10 +223,24 @@ defineProps({
   font-size: 0.78rem;
   font-weight: 700;
 }
-@media (max-width: 600px) {
-  .shop-thumb-wrap {
-    width: 5.4rem;
-    height: 5.4rem;
+@media (max-width: 640px) {
+  .shop-card {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: 0.65rem;
+    padding: 0.7rem;
+    border-radius: 14px;
+    min-width: 0;
   }
+  .shop-thumb-wrap {
+    width: 5rem;
+    height: 5rem;
+  }
+  .shop-name { font-size: 0.94rem; font-weight: 600; }
+  .shop-metrics { font-size: 0.74rem; gap: 0.35rem; flex-wrap: wrap; }
+  .metric-eta { font-size: 0.72rem; }
+  .shop-delivery { font-size: 0.72rem; gap: 0.32rem; }
+  .shop-notice, .shop-address { font-size: 0.72rem; }
+  .promo-tag { font-size: 0.64rem; padding: 0.04rem 0.3rem; }
+  .enter { font-size: 0.74rem; }
 }
 </style>

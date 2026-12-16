@@ -215,8 +215,22 @@ defineProps({
   color: #ff4500;
   text-decoration: none;
 }
-@media (max-width: 560px) {
-  .shop-cover { aspect-ratio: 16 / 7; }
-  .shop-head.overlap { margin: -1.4rem 0 0; }
+@media (max-width: 640px) {
+  .shop-cover { aspect-ratio: 16 / 6; max-height: 7.4rem; border-radius: 12px; }
+  .shop-head { gap: 0.65rem; padding: 0.72rem 0.75rem; border-radius: 12px; }
+  .shop-head.overlap { margin: -1.1rem 0 0; }
+  .shop-logo { width: 3.35rem; height: 3.35rem; border-radius: 10px; }
+  .shop-info { gap: 0.24rem; }
+  .shop-title-row { flex-wrap: nowrap; gap: 0.35rem; }
+  .shop-brand-badge { display: none; }
+  .shop-head h2 { font-size: 1.06rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shop-status { flex-shrink: 0; font-size: 0.68rem; padding: 0.12rem 0.45rem; }
+  .shop-metrics-row { font-size: 0.74rem; gap: 0.32rem 0.5rem; }
+  .shop-notice { font-size: 0.74rem; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .shop-sub-meta { gap: 0.3rem 0.55rem; }
+  .shop-hours, .shop-addr-pill { font-size: 0.72rem; }
+  .shop-coupon-strip { gap: 0.25rem; margin-top: 0.08rem; }
+  .coupon-pill { font-size: 0.66rem; padding: 0.06rem 0.34rem; }
+  .coupon-more { font-size: 0.72rem; }
 }
 </style>
