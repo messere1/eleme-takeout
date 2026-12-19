@@ -1,5 +1,7 @@
 # 轻量级外卖服务平台接口文档 V2.0
 
+> 2026-12-19 积分变更见[后端联调说明](points-backend.md)。本轮只做订单抵扣，商城为历史规划。确认收货后异步发放，退款按历史实际优惠扣回，停止新增待冲抵积分。V2 结算接口仍待对接。
+
 本文件是当前 TDD 基线。候选管理查询与报文示例见 [V2.1 增补提案](api-v2.1.md)，尚未纳入本版接口数量。
 
 | 项目 | 内容 |
@@ -133,7 +135,7 @@
 | --- | --- |
 | Quote | `quoteId,orderId,orderAmount,pointsToUse,pointsDiscount,payableAmount,ruleVersion,expiresAt`。报价至多有效五分钟且早于或等于订单支付截止 |
 | Payment | `paymentId,orderId,orderStatus,paymentStatus,orderAmount,pointsUsed,pointsDiscount,paidAmount,walletTransactionId,paidAt` |
-| RefundSettlement | `refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,refundTransactionId,createdAt,handledAt`。申请额以实际钱包已付金额为上限。未批准时到账金额及退回积分为零 |
+| RefundSettlement | `refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,pointsRevoked,rewardRecoveredAmount,recoveryCredit,refundTransactionId,createdAt,handledAt`。申请额以实际钱包已付金额为上限。未批准时调整量均为零。新增字段为联调约定，详见积分说明。walletRefundedAmount 为本单净退款，recoveryCredit 是另行入账的关联补差 |
 
 ```http
 POST /api/v2/orders/60/payments
@@ -151,7 +153,7 @@ Content-Type: application/json
 - 服务端按报价快照复核应付金额、有效积分和实时资金。积分、顾客扣款、商家冻结入账、支付记录和订单支付状态在一个事务内写入。支付保留 `CREATED`，将支付状态置为 `PAID` 后沿用 V1 接单和配送流程。并发支付与超时取消只有一个结果成功。
 - 确认收货要求订单为 `DELIVERED`，并在同一事务中完成订单、释放该笔订单剩余冻结款、写入积分发放事件。退款审批与结算使用同一资金锁。已批准的退款不得再进入解冻金额。
 - 订单完成前退款从订单冻结款扣回，完成后从商家可用本金扣回。资金不足返回 409 并保持待处理，管理员可依据对账结果重试。原支付中的本金返回可用本金，奖励返回奖励余额，授信部分优先冲还对应未偿本金，已归还部分回本金。部分退款按原支付构成比例回退，末笔补齐尾差。
-- 积分按累计已退实付金额比例退回，末笔全额退款补齐。沿用抵扣时原批次有效期，审批时已过期的部分不恢复可用。对订单奖励按同一比例撤销。已花掉的奖励记为待冲抵积分，后续获得时优先冲抵。
+- 积分按累计已退实付金额比例退回，末笔全额退款补齐。沿用抵扣时原批次有效期，审批时已过期的部分不恢复可用。对订单奖励按同一比例撤销。先撤销可用奖励，已消费部分按支付时批次实际优惠从本次退款中扣回，未使用且自然过期的部分不扣钱。累计比例的分子为批准原额，不减优惠扣回。
 - 钱包订单调用 V1 支付、确认、退款申请、退款审批或管理员直接改状态时返回 409 `BUSINESS_CONFLICT`，保持原账务和订单状态。存量订单调用 V2 结算流程也返回 409。关联钱包仍有余额、冻结、负债或待处理交易时，注销返回 409 `BUSINESS_CONFLICT`，保留账户。
 
 ### 4.1 失败响应
@@ -172,7 +174,7 @@ Content-Type: application/json
 
 | 方法及路径 | 角色 | 请求 | 成功 data |
 | --- | --- | --- | --- |
-| `GET /points/me` | 顾客 | — | `availablePoints,pendingOffsetPoints,expiringPoints,nextExpiryAt`。即将到期口径为未来 30 天 |
+| `GET /points/me` | 顾客 | — | `availablePoints,pendingOffsetPoints,expiringPoints,nextExpiryAt`。pendingOffsetPoints 仅保留兼容。即将到期口径为未来 30 天 |
 | `GET /points/me/entries` | 顾客 | `type?,from?,to?,page?,size?` | Page of PointEntry |
 | `GET /points/me/lots` | 顾客 | `page?,size?` | Page of PointLot，按过期时间升序 |
 | `GET /points/mall/items` | 顾客 | `page?,size?` | Page of MallItem，可兑换商品 |
@@ -197,7 +199,7 @@ Content-Type: application/json
 - `kind=EARN` 时渠道为 `ORDER_COMPLETED/REVIEW_PUBLISHED/CAMPAIGN_COMPLETED`。配置字段 `fixedPoints,pointsPerYuan,validDays`，前两项非负整数，至少一项大于零，有效期 1–3650 天。订单按实付金额乘兑换比例向下取整，再加固定积分，评论和活动使用固定积分。活动可借助规则生效窗口和优先级调整。评论及活动来源仅由相应业务模块产生。
 - `kind=REDEEM` 时渠道为 `ORDER_CHECKOUT`。配置字段 `pointsPerYuan,maxDiscountBps`，转换比率为正整数，比例上限 0–9999。抵扣额按分向下取整且至少保留 0.01 元应付。请求积分超过限额或换算为零时返回 400，余额不足返回 409。商城消费以商城商品积分价为准。
 - 扣减时按 `expiresAt ASC,id ASC` 优先使用最早到期批次。在提交事务内复核批次有效期和余量。批次到期即失去可用性，定时任务补登记过期流水。商城库存及积分须同时变更，库存不足、下架或积分不足时均无部分扣减。
-- 积分模块集中维护规则和账本。业务异步事件字段为 `eventId,eventType,businessId,userId,occurredAt,eligiblePaidAmount`，金额仅订单完成事件适用。以事件 ID 和业务来源组合去重。事件入库与订单提交同事务，消费失败可重试，重复投递无二次到账。规则按业务发生时间匹配，`expiresAt` 依规则有效期和发生时点生成。退款先于发放事件到达时，按已核准退款后的应发净额结算。内部事件不开放给浏览器。
+- 积分模块集中维护规则和账本。业务异步事件字段为 `eventId,eventType,businessId,userId,occurredAt,eligiblePaidAmount`，金额仅订单完成事件适用。以事件 ID 和业务来源组合去重。事件入库与订单提交同事务，消费失败可重试，重复投递无二次到账。规则按业务发生时间匹配，`expiresAt` 依规则有效期和发生时点生成。退款先于发放事件到达时，按原奖励减去累计应撤销积分结算。内部事件不开放给浏览器。
 
 ### 5.3 失败响应
 
@@ -263,3 +265,29 @@ Content-Type: application/json
 | 积分 | 多渠道规则、批次到期、最早到期优先、重复和乱序事件、退款撤销和兑换并发库存可复核 |
 | 监控 | 同一路由不同 ID 聚合。阈值相等不告警，超限触发，冷却生效，邮件失败时业务响应正常 |
 | 权限与审计 | 跨账户查询、跨商户审批和越权改规则被拒绝，管理写入有版本检查和审计记录 |
+
+## 订单评论增补（已实现）
+
+兼容现有 V1 订单，沿用 ApiResponse。订单详情页在确认收货后查询本人评价，未评价时开放提交。店铺页无需登录即可查询评论。
+
+| 方法与路径 | 权限 | 入参与返回 |
+| --- | --- | --- |
+| GET /api/v2/orders/{orderId}/review | 订单顾客 | data 为 Review，未评价时为 null |
+| POST /api/v2/orders/{orderId}/review | 订单顾客 | JSON 正文见下，成功返回 Review |
+| GET /api/v2/shops/{shopId}/reviews | 公开 | page 默认 1，size 默认 20、上限 100。data 含 items、total、page、size、totalPages、averageRating，按发布时间和编号倒序。无评论时均分为 null |
+
+提交示例
+
+```json
+{"rating":4,"content":"送餐准时，汤还是热的。"}
+```
+
+Review 返回示例
+
+```json
+{"id":101,"rating":4,"content":"送餐准时，汤还是热的。","createdAt":"2026-12-19T07:30:00Z"}
+```
+
+- 评分为 1–5 的整数。内容去除首尾空白后长度 1–500，前端按纯文本渲染，不使用 v-html。公开结果不返回顾客、订单编号。提醒用户勿填写个人信息。
+- 每张 PAID 且 COMPLETED 的订单可评价一次。相同请求重放返回原评论，改动内容或评分返回 409。未完成或未支付返回 409，无效参数 400，未登录 401，角色错误或非本人 403，订单或店铺不存在 404。
+- 提交成功后异步发放评论积分，默认 5 分，按发布时间的 REVIEW_PUBLISHED 规则计算。评分高低不影响奖励。界面显示“评价成功”，实际奖励以积分流水为准。

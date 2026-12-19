@@ -307,7 +307,7 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
   for (const [name, method, path, role] of compat) {
     const setup = fixture.compat?.[name]
     test(name, { skip: !setup && '需要 V2 钱包订单或钱包账户夹具' }, async () => {
-      const bound = path.replace(/\{(\w+)\}/g, (_, id) => {
+      const bound = path.replace(/\{(\w+)}/g, (_, id) => {
         assert.ok(setup.ids?.[id], '缺少路径参数 ' + id)
         return encodeURIComponent(setup.ids[id])
       })
@@ -336,7 +336,8 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     ['O-REFUND-AFTER-RELEASE', ['O10'], ['W01', 'O08']],
     ['O-REFUND-POINTS-RETURN', ['O10'], ['P01', 'P02', 'O08']],
     ['O-REFUND-EXPIRED-POINTS', ['O10'], ['P01', 'P02', 'O08']],
-    ['O-REFUND-REWARD-OFFSET', ['O10'], ['P01', 'P02']],
+    ['O-REFUND-REWARD-RECOVERY', ['O10'], ['P01', 'P02', 'O08']],
+    ['O-REFUND-LINKED-CREDIT', ['O10'], ['P01', 'O08']],
     ['O-REFUND-REJECT-NO-MOVEMENT', ['O09'], ['W01', 'O08']],
     ['P-EARN-ORDER', [], ['P01', 'P02', 'P03']],
     ['P-EARN-REVIEW', [], ['P01', 'P02', 'P03']],

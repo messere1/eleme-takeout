@@ -1,6 +1,8 @@
 # V2.0 数据库设计与迁移计划
 
-评审稿 · PostgreSQL 16。以下均为建议结构，尚未生成或执行迁移。原表以 [schema.sql](../../backend/src/main/resources/schema.sql) 为准，增量脚本放在 [database/migrations](../../database/migrations/)。
+> 2026-12-19 积分变更见[后端联调说明](points-backend.md)。本轮只做订单抵扣，商城为历史规划。确认收货后异步发放，退款按历史实际优惠扣回，停止新增待冲抵积分。V2 结算接口仍待对接。
+
+评审稿 · PostgreSQL 16。积分与评论已有迁移脚本，其他模块为设计提案。原表以 [schema.sql](../../backend/src/main/resources/schema.sql) 为准，增量脚本放在 [database/migrations](../../database/migrations)。
 
 ## 1. 公共约定
 
@@ -29,15 +31,17 @@
 
 | 表 | 关键列 | 约束及访问路径 |
 |---|---|---|
-| point_accounts | user_id, available_points, pending_offset_points, version | 顾客唯一，非负。汇总读取须排除已过期但尚未补记的积分 |
+| point_accounts | user_id, pending_offset_points（兼容保留） | 顾客唯一，非负。汇总读取须排除已过期但尚未补记的积分 |
 | point_rules | rule_id, version, kind, channel, enabled, effective_from, effective_to, priority, config | 联合主键 (rule_id,version)，另记版本生效时刻，按业务发生时还原当时配置。先确定适用版本再过滤停用状态 |
-| point_entries | account_id, type, delta, balance_after, business_id, rule_id, rule_version, event_id | 按账户、时间、ID 查询。发放按业务来源去重，允许同一业务的不同分录 |
-| point_lots | account_id, source_entry_id, granted_points, remaining_points, expires_at | 来源唯一，余量在零至发放量之间，索引 (account_id,expires_at,id) |
-| point_allocations | spend_entry_id, lot_id, used_points, returned_points | 消费和批次联合唯一，退回不超过原扣减，已过期部分不恢复 |
+| point_entries | user_id, type, delta, balance_after, business_id, rule_id, rule_version, created_at | 按账户、时间、ID 查询。发放按业务来源去重，允许同一业务的不同分录 |
+| point_lots | user_id, source_entry_id, granted_points, remaining_points, expires_at | 来源唯一，余量在零至发放量之间，索引 (account_id,expires_at,id) |
+| point_allocations | spend_entry_id, lot_id, used_points, returned_points, discount_amount, recovered_points, recovered_amount | 消费和批次联合唯一，退回不超过原扣减，已过期部分不恢复 |
+| point_reward_events | order_id, user_id, paid, occurred_at, state, attempts, next_attempt | 订单唯一，记录异步发放进度 |
+| point_refunds | refund_id, order_id, user_id, paid, amount, returned, revoked, recovered, credit, created_at | 每次批准一条，退款号唯一 |
 | point_mall_items | name, points_price, stock, enabled, version | 名称 1–80 字，单价正整数，库存非负，条件扣减时复核上架与可用量 |
 | point_redemptions | user_id, item_id, item_name, unit_points, quantity, used_points, spend_entry_id, status | 消费流水唯一，保留成交快照，按用户倒序查询。失败不产生成功记录 |
 
-可用积分按未过期批次余量对账。补登记 EXPIRE 后再核对流水净额，防止任务延迟导致重复扣减。奖励已花且需撤销时记待冲抵，后续发放先抵扣，记录 OFFSET。积分商城使用独立商品和库存，暂不引入普通订单、物流或独立活动库。
+可用积分按未过期批次余量对账。补登记 EXPIRE 后再核对流水净额，防止任务延迟导致重复扣减。按支付时分配的 discount_amount 计算优惠扣回。recovered_points 与 returned_points 重叠的部分已现金补差，不再恢复积分。积分商城使用独立商品和库存，暂不引入普通订单、物流或独立活动库。
 
 ## 4. 可靠性与监控
 
@@ -58,3 +62,7 @@
 3. 配置清算主体、初始规则、模拟资金通道和事件消费者，再小范围开启新订单。查询模式缺失、孤立分录、负额、冻结及积分对账差异。
 4. 出现差异时停止新资金写入，保留幂等结果和原账。关闭新单钱包开关不改变已有 WALLET 订单。已有真实写入时保留兼容的结算处理能力，按流水修复或冲正，禁止直接删表回滚。
 5. PostgreSQL 实测条件唯一、行锁、并发和重试。H2 仅做快速验证。逐项记录 [TODO 第 5 节](TODO.md) 的输入、输出和差额。
+
+## 订单评论
+
+order_reviews 按 order_id 唯一，user_id、shop_id 从锁定的订单取值。rating、content、created_at 保存公开评价，reward_state、attempts、next_attempt 记录异步奖励进度。迁移见 [评论脚本](../../database/migrations/20261219_reviews.sql)，依赖积分基础表和序列。

@@ -16,7 +16,7 @@ const withdrawal = 'id,status,amount,feeAmount,bonusDeducted,netAmount,ruleVersi
 const transaction = 'id,type,status,amount,currency,fromWalletId,toWalletId,businessId,relatedTransactionId,createdAt'
 const walletFields = 'walletId,currency,status,availableAmount,withdrawableAmount,frozenAmount,bonusBalance,creditLimit,creditUsed,interestDue,nextDueAt,version'
 const walletRule = 'version,minRechargeAmount,bonusAmount,withdrawFeeBps,effectiveFrom,createdAt'
-const refund = 'refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,refundTransactionId,createdAt,handledAt'
+const refund = 'refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,pointsRevoked,rewardRecoveredAmount,recoveryCredit,refundTransactionId,createdAt,handledAt'
 const rule = 'ruleId,version,kind,channel,enabled,effectiveFrom,effectiveTo,priority,config'
 const item = 'itemId,name,pointsPrice,stock,enabled,version'
 const redemption = 'id,itemId,itemName,quantity,usedPoints,status,createdAt'
@@ -67,5 +67,5 @@ export const routes = [
 ].map(([id, method, path, roles, fields, options = {}]) => ({ id, method, path, roles, fields: fields.split(','), ...options }))
 
 export function bindPath(path, ids = {}) {
-  return path.replace(/\{(\w+)\}/g, (_, name) => encodeURIComponent(ids[name] ?? (name === 'orderId' ? orderId : missing)))
+  return path.replace(/\{(\w+)}/g, (_, name) => encodeURIComponent(ids[name] ?? (name === 'orderId' ? orderId : missing)))
 }

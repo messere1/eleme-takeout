@@ -12,6 +12,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -32,7 +33,7 @@ public class SecurityConfig {
             HttpSecurity http, JwtAuthenticationFilter jwtFilter, ObjectMapper objectMapper)
             throws Exception {
         return http
-                .csrf(csrf -> csrf.disable())
+                .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors
@@ -89,6 +90,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/merchant/**")
                         .hasRole("MERCHANT")
                         .requestMatchers("/api/v1/images/**").hasAnyRole("CUSTOMER", "MERCHANT", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v2/shops/*/reviews").permitAll()
+                        .requestMatchers("/api/v2/orders/*/review").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v2/points/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v2/admin/point-rules/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
