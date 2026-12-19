@@ -108,6 +108,7 @@ public class AdminService {
     @Transactional
     public void orderStatus(Long actorId, Long id, String status) {
         validateStatus(status, OrderStatus.CODES);
+        orders.findByIdForUpdate(id).ifPresent(Order::requireLegacy);
         if (orders.setStatusForAdmin(id, status) == 0) {
             throw notFound();
         }

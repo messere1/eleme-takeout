@@ -9,6 +9,8 @@ import cn.edu.tju.takeout.common.BusinessException;
 
 @Service
 public class UserService {
+    private final cn.edu.tju.takeout.wallet.WalletService wallets;
+
 
     //注入构造器
     private final UserMapper userMapper;
@@ -27,10 +29,18 @@ public class UserService {
         this(userMapper, passwordEncoder, orderMapper, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder,
             cn.edu.tju.takeout.order.OrderMapper orderMapper,
             cn.edu.tju.takeout.recommend.SearchHistoryMapper searchHistoryMapper) {
+        this(userMapper, passwordEncoder, orderMapper, searchHistoryMapper, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder,
+            cn.edu.tju.takeout.order.OrderMapper orderMapper,
+            cn.edu.tju.takeout.recommend.SearchHistoryMapper searchHistoryMapper,
+            cn.edu.tju.takeout.wallet.WalletService wallets) {
+        this.wallets = wallets;
         this.userMapper=userMapper;
         this.passwordEncoder=passwordEncoder;
         this.orderMapper=orderMapper;
@@ -47,6 +57,7 @@ public class UserService {
     }
 
 
+    @Transactional
     public UserView register(UserRegistrationRequest request) {
         String username=request.username().trim();
         if (userMapper.findByUsername(username).isPresent()){
@@ -62,6 +73,7 @@ public class UserService {
         User user=User.registered(username, request.phone(), passwordHash);
 
         userMapper.insert(user);
+        if (wallets != null) wallets.open("CUSTOMER", user.getId());
 
         return UserView.from(user);
 
@@ -108,6 +120,7 @@ public class UserService {
         if (orderMapper != null && orderMapper.countActiveByUser(userId) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT,"BUSINESS_CONFLICT","存在进行中订单，暂不能注销");
         }
+        if (wallets != null) wallets.close("CUSTOMER", userId);
         if (userMapper.softDelete(userId) == 0) {
             throw new BusinessException(HttpStatus.NOT_FOUND,"RESOURCE_NOT_FOUND","用户不存在或已注销");
         }

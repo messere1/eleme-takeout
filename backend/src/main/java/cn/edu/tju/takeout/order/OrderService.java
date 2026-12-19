@@ -31,6 +31,9 @@ public class OrderService {
     private final ShopMapper shopMapper;
     private final UserMapper userMapper;
     private final MerchantMapper merchantMapper;
+    @org.springframework.beans.factory.annotation.Value("${takeout.wallet.enabled:true}")
+    private boolean walletEnabled;
+
     private final Clock clock;
 
     public OrderService(
@@ -65,6 +68,7 @@ public class OrderService {
         reserveStock(selection.lines());
 
         Order order = Order.created(generateOrderNo(), userId, shopId, totalAmount, LocalDateTime.now(clock));
+        if (walletEnabled) order.setSettlementMode("WALLET");
         order.setRecipient(request.recipientName().trim(), request.recipientPhone().trim(),
                 request.deliveryAddress().trim());
         if (Boolean.TRUE.equals(request.saveToProfile())) {
@@ -217,6 +221,7 @@ public class OrderService {
     @Transactional
     public OrderView confirmReceived(Long userId, Long orderId) {
         Order order = requireOrder(orderId);
+        order.requireLegacy();
         if (!order.getUserId().equals(userId)) {
             throw forbidden();
         }
@@ -229,6 +234,7 @@ public class OrderService {
     @Transactional
     public OrderView pay(Long userId, Long orderId) {
         Order order = requireOrder(orderId);
+        order.requireLegacy();
         if (!order.getUserId().equals(userId)) throw forbidden();
         if ("PAID".equals(order.getPaymentStatus())) {
             return OrderView.from(order, orderMapper.findItemsByOrderId(orderId));

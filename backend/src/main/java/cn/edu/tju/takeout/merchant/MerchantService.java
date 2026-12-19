@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MerchantService {
+    private final cn.edu.tju.takeout.wallet.WalletService wallets;
+
     private final ShopMapper shopMapper;
     private final MerchantMapper merchantMapper;
     private final PasswordEncoder passwordEncoder;
@@ -22,9 +24,16 @@ public class MerchantService {
         this(merchantMapper, shopMapper, passwordEncoder, null);
     }
 
-    @Autowired
     public MerchantService(MerchantMapper merchantMapper, ShopMapper shopMapper,
             PasswordEncoder passwordEncoder, BusinessCategoryMapper businessCategoryMapper) {
+        this(merchantMapper, shopMapper, passwordEncoder, businessCategoryMapper, null);
+    }
+
+    @Autowired
+    public MerchantService(MerchantMapper merchantMapper, ShopMapper shopMapper,
+            PasswordEncoder passwordEncoder, BusinessCategoryMapper businessCategoryMapper,
+            cn.edu.tju.takeout.wallet.WalletService wallets) {
+        this.wallets = wallets;
         this.merchantMapper=merchantMapper;
         this.shopMapper=shopMapper;
         this.passwordEncoder=passwordEncoder;
@@ -77,6 +86,7 @@ public class MerchantService {
         );
         
         merchantMapper.insert(merchant);
+        if (wallets != null) wallets.open("MERCHANT", merchant.getId());
 
         String scope = request.businessScope().trim();
         if (businessCategoryMapper != null && businessCategoryMapper.findByName(scope).isEmpty()) {
@@ -111,7 +121,8 @@ public class MerchantService {
     }
 
     @Transactional public void deleteMe(Long merchantId){
-        if(merchantMapper.softDelete(merchantId)==0)throw new BusinessException(HttpStatus.NOT_FOUND,"RESOURCE_NOT_FOUND","商家不存在或已注销");
+        if (wallets != null) wallets.close("MERCHANT", merchantId);
+        if (merchantMapper.softDelete(merchantId)==0)throw new BusinessException(HttpStatus.NOT_FOUND,"RESOURCE_NOT_FOUND","商家不存在或已注销");
         shopMapper.closeByMerchantId(merchantId);
     }
 }

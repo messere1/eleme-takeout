@@ -1,4 +1,5 @@
 <script setup>
+import { writeWallet } from '@/api/wallet'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
@@ -84,9 +85,11 @@ async function submitRefund() {
   refundSubmitting.value = true
   refundMessage.value = ''
   try {
-    await requestRefund(orderId, {
+    const wallet = detail.value.settlementMode === "WALLET"
+    const submit = wallet ? (id, body) => writeWallet(`/orders/${id}/refunds`, body) : requestRefund
+    await submit(orderId, {
       // 上面已校验过格式，这里的 Number 不会产生指数形式或多于两位的小数。
-      amount: Number(refundAmount.value.trim()),
+      amount: wallet ? refundAmount.value.trim() : Number(refundAmount.value.trim()),
       reason: refundReason.value.trim(),
       evidenceUrls: refundEvidenceUrls.value,
     })

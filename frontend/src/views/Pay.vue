@@ -2,6 +2,28 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, payOrder } from '@/api/order'
+import { readWallet, writeWallet } from '@/api/wallet'
+
+const wallet = ref(null)
+const points = ref(0)
+const quote = ref(null)
+const quoting = ref(false)
+const walletMode = computed(() => order.value?.settlementMode === 'WALLET')
+const stale = computed(() => !quote.value || Date.parse(quote.value.expiresAt) <= now.value)
+
+async function refreshQuote() {
+  quoting.value = true
+  message.value = ''
+  quote.value = null
+  try {
+    wallet.value = await readWallet()
+    quote.value = await writeWallet(`/orders/${orderId}/checkout-quotes`, { pointsToUse: points.value })
+  } catch (error) {
+    message.value = error.message
+  } finally {
+    quoting.value = false
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +55,7 @@ onMounted(async () => {
   try {
     order.value = await getOrder(orderId)
     timer=setInterval(()=>{now.value=Date.now();if(expired.value){clearInterval(timer);order.value.status='CANCELLED'}},1000)
+    if (walletMode.value && !expired.value) await refreshQuote()
   } catch (error) {
     message.value = '无法加载订单：' + (error?.message || '请稍后重试')
   }
@@ -44,7 +67,9 @@ async function pay() {
   message.value = ''
   paying.value = true
   try {
-    await payOrder(orderId)
+    if (walletMode.value) {
+      await writeWallet(`/orders/${orderId}/payments`, { quoteId: quote.value.quoteId, method: "WALLET" })
+    } else await payOrder(orderId)
     router.push(`/orders/${orderId}`)
   } catch (error) {
     message.value = '支付接口暂不可用：' + (error?.message || '')
@@ -64,14 +89,22 @@ async function pay() {
         <p class="order-no">订单号：{{ order.orderNo }}</p>
         <div class="amount">
           <span>应付金额</span>
-          <strong>¥{{ fmt(order.totalAmount) }}</strong>
+          <strong>¥{{ fmt(quote?.payableAmount ?? order.totalAmount) }}</strong>
         </div>
+        <template v-if="walletMode">
+          <RouterLink to="/wallet">钱包余额 ¥{{ wallet?.availableAmount ?? "—" }} · 去充值</RouterLink>
+          <p v-if="wallet">已用授信 ¥{{ wallet.creditUsed }} / ¥{{ wallet.creditLimit }}，余额不足时自动使用可用授信。</p>
+          <label>使用积分 <input type="number" min="0" v-model.number="points" :disabled="quoting || paying" @input="quote = null"></label>
+          <button :disabled="quoting || paying" @click="refreshQuote">重新计算应付金额</button>
+          <p v-if="quote && !stale">已抵扣 ¥{{ quote.pointsDiscount }} · 报价有效至 {{ new Date(quote.expiresAt).toLocaleTimeString() }}</p>
+          <p v-else>{{ quoting ? "正在计算…" : "请重新计算后支付" }}</p>
+        </template>
         <p class="tip">
           <template v-if="hasDeadline">请在 {{ countdown }} 内完成支付，超时订单将自动取消并回补库存</template>
           <template v-else>请在 15 分钟内完成支付，超时订单将自动取消并回补库存</template>
         </p>
       </div>
-      <button class="pay-btn" :disabled="paying || expired || order.status === 'CANCELLED'" data-testid="pay-submit" @click="pay">
+      <button class="pay-btn" :disabled="paying || (walletMode && stale) || expired || order.status === 'CANCELLED'" data-testid="pay-submit" @click="pay">
         {{ paying ? '支付中…' : '立即支付' }}
       </button>
     </template>

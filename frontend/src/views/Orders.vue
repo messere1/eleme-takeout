@@ -1,4 +1,5 @@
 <script setup>
+import { writeWallet } from '@/api/wallet'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { cancelOrder, confirmOrder, listOrders } from '@/api/order'
@@ -43,7 +44,7 @@ async function confirmRow(order) {
   if (order.status !== 'DELIVERED') return
   loadError.value = ''
   try {
-    const res = await confirmOrder(order.id)
+    const res = order.settlementMode === "WALLET" ? await writeWallet(`/orders/${order.id}/confirm`) : await confirmOrder(order.id)
     order.status = res?.status || 'COMPLETED'
   } catch (error) {
     loadError.value = error?.message || '确认失败，请稍后重试'

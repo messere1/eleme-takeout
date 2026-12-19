@@ -1,0 +1,190 @@
+package cn.edu.tju.takeout.wallet;
+
+import static cn.edu.tju.takeout.wallet.WalletData.*;
+import cn.edu.tju.takeout.auth.UserPrincipal;
+import cn.edu.tju.takeout.common.BusinessException;
+import cn.edu.tju.takeout.common.PageRequest;
+import cn.edu.tju.takeout.points.PointRefundService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.*;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Service;
+
+@Service
+class WalletRefundService {
+    private final WalletStore store;
+    private final CheckoutService checkout;
+    private final PointRefundService points;
+    private final WalletCredit credit;
+    private final ObjectMapper json;
+
+    WalletRefundService(WalletStore store,CheckoutService checkout,PointRefundService points,
+                        WalletCredit credit,ObjectMapper json) {
+        this.store=store;
+        this.checkout=checkout;
+        this.points=points;
+        this.credit=credit;
+        this.json=json;
+    }
+
+    Object apply(long user,long orderId,JsonNode body) {
+        long request=amount(body);
+        String reason=text(body,"reason",255).trim();
+        JsonNode evidence=body.hasNonNull("evidenceUrls")?body.get("evidenceUrls"):json.createArrayNode();
+        if (!evidence.isArray() || evidence.size()>3) throw invalid("evidenceUrls");
+        for (var url:evidence) {
+            if (!url.isTextual() || url.asText().isBlank() || url.asText().length()>255) throw invalid("evidenceUrls");
+        }
+        var order=checkout.order(user,orderId);
+        if (!"PAID".equals(order.getPaymentStatus())) throw BusinessException.conflict("订单未支付");
+        var payment=checkout.payment(orderId);
+        long reserved=store.db.queryForObject("""
+                SELECT COALESCE(SUM(amount),0) FROM wallet_refunds WHERE order_id=? AND status<>'REJECTED'
+                """,Long.class,orderId);
+        if (request>number(payment,"paid")-reserved) throw BusinessException.conflict("超过可退款金额");
+        var keys=new GeneratedKeyHolder();
+        store.db.update(connection -> {
+            var statement=connection.prepareStatement("""
+                    INSERT INTO wallet_refunds(order_id,user_id,merchant_id,amount,reason,evidence,created_at)
+                    VALUES(?,?,?,?,?,?,?)
+                    """,new String[]{"id"});
+            statement.setLong(1,orderId);
+            statement.setLong(2,user);
+            statement.setLong(3,number(payment,"merchant_id"));
+            statement.setLong(4,request);
+            statement.setString(5,reason);
+            statement.setString(6,evidence.toString());
+            statement.setTimestamp(7,java.sql.Timestamp.from(store.clock.instant()));
+            return statement;
+        },keys);
+        return view(find(keys.getKey().longValue()));
+    }
+
+    private long parse(String id) {
+        try { return Long.parseLong(id); }
+        catch (NumberFormatException e) { throw BusinessException.notFound("退款申请不存在"); }
+    }
+
+    private Map<String,Object> find(long id) {
+        return store.one("SELECT * FROM wallet_refunds WHERE id=?",id);
+    }
+
+    private Map<String,Object> view(Map<String,Object> r) {
+        JsonNode evidence;
+        try { evidence=json.readTree((String)r.get("evidence")); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(e); }
+        return fields("refundId",r.get("id").toString(),"orderId",r.get("order_id"),"status",r.get("status"),
+                "amount",money(number(r,"amount")),"reason",r.get("reason"),"evidenceUrls",evidence,
+                "walletRefundedAmount",money(number(r,"net")),"pointsReturned",r.get("returned_points"),
+                "pointsRevoked",r.get("revoked_points"),"rewardRecoveredAmount",money(number(r,"recovered")),
+                "recoveryCredit",money(number(r,"compensation")),"refundTransactionId",r.get("tx_id"),
+                "createdAt",instant(r,"created_at"),"handledAt",instant(r,"handled_at"),"failureReason",r.get("failure_reason"));
+    }
+
+    private void authorize(UserPrincipal actor,Map<String,Object> row) {
+        if ("ADMIN".equals(actor.role())) return;
+        String column="MERCHANT".equals(actor.role())?"merchant_id":"user_id";
+        if (actor.userId()!=number(row,column)) throw BusinessException.forbidden("无权访问退款申请");
+    }
+
+    Object detail(UserPrincipal actor,String id) {
+        var row=find(parse(id));
+        authorize(actor,row);
+        return view(row);
+    }
+
+    Object list(UserPrincipal actor,Long order,String status,PageRequest page) {
+        String source="wallet_refunds WHERE 1=1";
+        List<Object> args=new ArrayList<>();
+        if (!"ADMIN".equals(actor.role())) {
+            source+="MERCHANT".equals(actor.role())?" AND merchant_id=?":" AND user_id=?";
+            args.add(actor.userId());
+        }
+        if (order!=null) {
+            if (order<=0) throw invalid("orderId");
+            source+=" AND order_id=?";
+            args.add(order);
+        }
+        if (status!=null) {
+            if (!Set.of("APPROVED","REJECTED","PENDING").contains(status)) throw invalid("status");
+            source+=" AND status=?";
+            args.add(status);
+        }
+        return store.page(source,"created_at DESC,id DESC",args,page,this::view);
+    }
+
+    Object approve(WalletCommands commands,UserPrincipal actor,String id,String key,JsonNode body) {
+        try {
+            return commands.run(actor,"approve/"+id,key,body,()->decide(actor,id,body));
+        } catch (BusinessException e) {
+            // 资金事务已回滚，仅对仍待审的申请记录失败原因，允许商家补款后重试。
+            if ("INSUFFICIENT_FUNDS".equals(e.code())) {
+                store.db.update("UPDATE wallet_refunds SET failure_reason=? WHERE id=? AND status='PENDING'",
+                        "商家可用本金不足",parse(id));
+            }
+            throw e;
+        }
+    }
+
+    private Object decide(UserPrincipal actor,String id,JsonNode body) {
+        String status=text(body,"status",12);
+        if (!Set.of("APPROVED","REJECTED").contains(status)) throw invalid("status");
+        long refund=parse(id);
+        var first=find(refund);
+        authorize(actor,first);
+        long orderId=number(first,"order_id"),user=number(first,"user_id");
+        var order=checkout.order(user,orderId);
+        var row=store.one("SELECT * FROM wallet_refunds WHERE id=? FOR UPDATE",refund);
+        if (!"PENDING".equals(row.get("status"))) throw BusinessException.conflict("申请已处理");
+        if ("APPROVED".equals(status)) {
+            settle(orderId,user,refund,number(row,"amount"),"COMPLETED".equals(order.getStatus()));
+        }
+        store.db.update("UPDATE wallet_refunds SET status=?,handled_at=?,failure_reason=NULL WHERE id=?",
+                status,timestamp(store.clock.instant()),refund);
+        if ("ADMIN".equals(actor.role())) store.audit(actor.userId(),"REFUND",id,status);
+        return view(find(refund));
+    }
+
+    // 按累计原额计算每个来源的目标值，再取差额，避免分次舍入后超退。
+    private VirtualWallet.Split portion(Map<String,Object> p,long total) {
+        long paid=number(p,"paid"), borrowed=number(p,"credit");
+        long debt=ratio(total,borrowed,paid);
+        long reward=paid==borrowed?0:ratio(total-debt,number(p,"bonus"),paid-borrowed);
+        return new VirtualWallet.Split(total-debt-reward,reward,debt);
+    }
+
+    private void settle(long order,long user,long refund,long amount,boolean completed) {
+        var p=checkout.payment(order);
+        long paid=number(p,"paid"),before=number(p,"refunded");
+        if (before+amount>paid) throw BusinessException.conflict("超出可退款金额");
+        var pair=store.pair(store.owner("MERCHANT",number(p,"merchant_id")),store.owner("CUSTOMER",user));
+        var seller=pair.from();
+        var buyer=pair.to();
+        if (completed) seller.debit(amount,0);
+        else seller.unfreeze(amount);
+        credit.accrue(buyer);
+        var change=points.adjustForRefund(new PointRefundService.RefundContext(user,order,refund,yuan(paid),yuan(amount)));
+        var prev=portion(p,before);
+        var next=portion(p,before+amount);
+        long recovered=cents(change.rewardRecoveredAmount()), extra=cents(change.recoveryCredit());
+        long cash=next.cash()-prev.cash(), reward=next.reward()-prev.reward(), debt=next.credit()-prev.credit();
+        long cashOffset=Math.min(cash,recovered);
+        long rewardOffset=Math.min(reward,recovered-cashOffset);
+        long unpaidOffset=recovered-cashOffset-rewardOffset;
+        cash+=credit.cancelDebt(buyer,order,debt-unpaidOffset);
+        buyer.credit(cash-cashOffset+extra,reward-rewardOffset);
+        store.restoreBonus(order,reward-rewardOffset);
+        store.save(seller);
+        store.save(buyer);
+        long net=cents(change.walletRefundedAmount());
+        String tx=store.record("REFUND",net,seller.id,buyer.id,""+refund,(String)p.get("tx_id"));
+        if (recovered>0) store.record("REFUND",recovered,seller.id,"PLATFORM","recover-"+refund,tx);
+        if (extra>0) store.record("REFUND",extra,"PLATFORM",buyer.id,"credit-"+refund,tx);
+        store.db.update("UPDATE wallet_payments SET refunded=refunded+? WHERE order_id=?",amount,order);
+        store.db.update("""
+                UPDATE wallet_refunds SET net=?,recovered=?,compensation=?,returned_points=?,revoked_points=?,tx_id=?
+                WHERE id=?
+                """,net,recovered,extra,change.pointsReturned(),change.pointsRevoked(),tx,refund);
+    }
+}

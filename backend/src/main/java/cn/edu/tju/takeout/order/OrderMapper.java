@@ -13,9 +13,9 @@ import org.apache.ibatis.annotations.Update;
 public interface OrderMapper {
     @Insert("""
             INSERT INTO orders(order_no, user_id, shop_id, total_amount, status, address,
-              recipient_name, recipient_phone, delivery_address, payment_status, payment_deadline, paid_at, rider_id, created_at)
+              recipient_name, recipient_phone, delivery_address, payment_status, payment_deadline, paid_at, rider_id, created_at, settlement_mode)
             VALUES(#{orderNo}, #{userId}, #{shopId}, #{totalAmount}, #{status}, #{address},
-              #{recipientName}, #{recipientPhone}, #{deliveryAddress}, #{paymentStatus}, #{paymentDeadline}, #{paidAt}, #{riderId}, #{createdAt})
+              #{recipientName}, #{recipientPhone}, #{deliveryAddress}, #{paymentStatus}, #{paymentDeadline}, #{paidAt}, #{riderId}, #{createdAt}, #{settlementMode})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void insert(Order order);

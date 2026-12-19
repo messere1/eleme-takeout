@@ -1,0 +1,37 @@
+package cn.edu.tju.takeout.wallet;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Component
+class WalletTasks {
+    private final WalletService service;
+    private final WalletStore store;
+    private final String outcome;
+
+    WalletTasks(WalletService service,WalletStore store,@Value("${takeout.wallet.channel:SUCCESS}") String outcome) {
+        this.service=service;
+        this.store=store;
+        this.outcome=outcome;
+    }
+
+    @Scheduled(fixedDelayString="${takeout.wallet.poll-ms:3000}")
+    public void settle() {
+        if (!"SUCCESS".equals(outcome) && !"FAILED".equals(outcome)) return;
+        for (String request:store.db.queryForList("""
+                SELECT id FROM wallet_withdrawals WHERE status='PENDING' ORDER BY created_at LIMIT 50
+                """,String.class)) {
+            service.reconcile(request,"SUCCESS".equals(outcome));
+        }
+    }
+
+    @Scheduled(fixedDelay=60000)
+    public void interest() {
+        for (String wallet:store.db.queryForList("""
+                SELECT DISTINCT wallet_id FROM wallet_debts WHERE outstanding>0 AND charged_through<?
+                """,String.class,java.time.LocalDate.ofInstant(store.clock.instant(),java.time.ZoneOffset.UTC))) {
+            service.accrue(wallet);
+        }
+    }
+}

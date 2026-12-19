@@ -17,11 +17,11 @@ import java.time.LocalDateTime;
 public record OrderSummaryView(
         Long id, String orderNo, Long shopId, BigDecimal totalAmount,
         String status, String paymentStatus, LocalDateTime paymentDeadline,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt, String settlementMode) {
     public static OrderSummaryView from(Order order) {
         return new OrderSummaryView(
                 order.getId(), order.getOrderNo(), order.getShopId(), order.getTotalAmount(),
                 order.getStatus(), order.getPaymentStatus(), order.getPaymentDeadline(),
-                order.getCreatedAt());
+                order.getCreatedAt(), order.getSettlementMode());
     }
 }

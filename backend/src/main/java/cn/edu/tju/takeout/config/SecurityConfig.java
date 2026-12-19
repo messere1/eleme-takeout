@@ -94,6 +94,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v2/orders/*/review").hasRole("CUSTOMER")
                         .requestMatchers("/api/v2/points/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/v2/admin/point-rules/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v2/wallets/**").hasAnyRole("CUSTOMER","MERCHANT")
+                        .requestMatchers("/api/v2/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v2/merchant/**").hasRole("MERCHANT")
+                        .requestMatchers("/api/v2/orders/**","/api/v2/refunds").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v2/refunds/*").hasAnyRole("CUSTOMER","MERCHANT","ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

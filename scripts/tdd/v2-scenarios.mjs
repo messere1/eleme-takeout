@@ -130,6 +130,35 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     }
   })
 
+  test('W-FLOW 管理员发布规则、限制钱包、调整授信和提现到账', async () => {
+    const wallet = await send('W01')
+    const ids = { walletId: wallet.walletId }
+    const policy = await send('W11', { ids, body: { ...byId('W11').body, expectedVersion: wallet.version } })
+    const restrict = { ids, body: { status: 'RESTRICTED', reason: '测试', expectedVersion: policy.version } }
+    const restricted = await send('W12', restrict)
+    failure(await request(byId('W12'), restrict), 409, 'VERSION_CONFLICT')
+    failure(await request(byId('W04')), 409, 'WALLET_RESTRICTED')
+    await send('W12', { ids, body: { status: 'ACTIVE', reason: '恢复', expectedVersion: restricted.version } })
+    const rule = { ...byId('W10').body, effectiveFrom: new Date(Date.now() - 1000).toISOString(), withdrawFeeBps: 100 }
+    const published = await send('W10', { body: rule })
+    failure(await request(byId('W10'), { body: rule }), 409, 'BUSINESS_CONFLICT')
+    const deposit = await send('W04', { body: { amount: '1000.00', channel: 'SIMULATED' } })
+    assert.equal(deposit.ruleVersion, published.version)
+    assert.equal(deposit.bonusAmount, '100.00')
+    const result = await send('W05', { body: { amount: '10.00', channel: 'SIMULATED' } })
+    assert.equal(result.status, 'PENDING')
+    assert.equal(result.feeAmount, '0.10')
+    const query = { ids: { withdrawalId: result.id } }
+    failure(await request(byId('W06'), { ...query, role: 'MERCHANT' }), 403, 'FORBIDDEN')
+    let final = result
+    for (let i = 0; i < 40 && final.status === 'PENDING'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      final = await send('W06', query)
+    }
+    assert.equal(final.status, 'SUCCEEDED')
+    assert.equal((await send('W01')).frozenAmount, wallet.frozenAmount)
+  })
+
   test('P-FLOW 商城管理、零积分查询与兑换失败不扣库存', async () => {
     const body = { name: 'TDD ' + randomUUID(), pointsPrice: 2147483647, stock: 1, enabled: true }
     const created = await send('P10', { body })

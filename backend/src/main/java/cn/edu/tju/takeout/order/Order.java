@@ -5,6 +5,16 @@ import java.time.LocalDateTime;
 
 public class Order {
     private static final int PAYMENT_WINDOW_MINUTES = 15;
+    private String settlementMode = "LEGACY";
+
+    public String getSettlementMode() { return settlementMode; }
+    public void setSettlementMode(String mode) { this.settlementMode = mode; }
+    public void requireLegacy() {
+        if ("WALLET".equals(settlementMode)) {
+            throw cn.edu.tju.takeout.common.BusinessException.conflict("请使用钱包结算接口");
+        }
+    }
+
     private Long id;
     private String orderNo;
     private Long userId;

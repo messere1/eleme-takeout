@@ -24,6 +24,7 @@ services:
 
       # 稍后创建的演示数据
       - ./database/data.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
+      - ./database/migrations/20261219_wallet.sql:/docker-entrypoint-initdb.d/03-wallet.sql:ro
 
     healthcheck:
       test:
@@ -44,11 +45,17 @@ services:
     environment:
       PGPASSWORD: take_out
     volumes:
-      - ./database/migrations/20260914_upgrade_existing_volume.sql:/migration.sql:ro
+      - ./database/migrations:/migrations:ro
     entrypoint: ["/bin/sh", "-ec"]
-    command: >-
-      until pg_isready -h postgres -U take_out -d take_out; do sleep 1; done;
-      psql -h postgres -U take_out -d take_out -v ON_ERROR_STOP=1 -f /migration.sql
+    command:
+      - >-
+          until pg_isready -h postgres -U take_out -d take_out; do sleep 1; done;
+          psql -h postgres -U take_out -d take_out -v ON_ERROR_STOP=1
+          -f /migrations/20260914_upgrade_existing_volume.sql
+          -f /migrations/20261219_points.sql
+          -f /migrations/20261219_points_refunds.sql
+          -f /migrations/20261219_reviews.sql
+          -f /migrations/20261219_wallet.sql
     restart: "no"
 
 volumes:

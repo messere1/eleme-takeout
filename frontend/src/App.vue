@@ -35,6 +35,7 @@ onBeforeUnmount(() => window.removeEventListener('auth-change', refresh))
           <span class="brand-slogan">附近好店 · 准时送达</span>
         </span>
       </RouterLink>
+      <RouterLink v-if="logged && role !== 'RIDER'" class="nav-link" :to="role === 'ADMIN' ? '/admin/wallet' : role === 'MERCHANT' ? '/merchant/wallet' : '/wallet'">钱包</RouterLink>
       <button v-if="logged" class="nav-link logout" @click="logout">退出</button>
     </div>
   </header>

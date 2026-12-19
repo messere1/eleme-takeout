@@ -25,6 +25,9 @@ const routes = [
   { path: '/cart', name: 'cart', component: Cart },
   { path: '/orders', name: 'orders', component: Orders },
   { path: '/orders/:id', name: 'order-detail', component: OrderDetail },
+  { path: '/wallet', component: () => import('@/views/Wallet.vue') },
+  { path: '/merchant/wallet', component: () => import('@/views/Wallet.vue') },
+  { path: '/admin/wallet', component: () => import('@/views/WalletAdmin.vue') },
   { path: '/profile', name: 'profile', component: Profile },
   { path: '/merchant', name: 'merchant-console', component: MerchantConsole },
   { path: '/merchant/products', name: 'merchant-products', component: MerchantProducts },
@@ -43,7 +46,7 @@ const router = createRouter({
   routes,
 })
 
-const CUSTOMER_ONLY = new Set(['/cart', '/orders', '/profile'])
+const CUSTOMER_ONLY = new Set(['/cart', '/orders', '/profile', '/wallet'])
 router.beforeEach((to) => {
   const auth = session.load()
   const role = auth?.role || ''

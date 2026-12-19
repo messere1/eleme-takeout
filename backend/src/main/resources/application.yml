@@ -18,5 +18,10 @@ mybatis:
     map-underscore-to-camel-case: true
 
 takeout:
+  wallet:
+    enabled: ${TAKEOUT_WALLET_ENABLED:true}
+    channel: ${TAKEOUT_WALLET_CHANNEL:SUCCESS}
+    recharge-channel: ${TAKEOUT_WALLET_RECHARGE_CHANNEL:SUCCESS}
+    poll-ms: ${TAKEOUT_WALLET_POLL_MS:3000}
   upload-dir: ${UPLOAD_DIR:uploads}
   order-timeout-minutes: 15

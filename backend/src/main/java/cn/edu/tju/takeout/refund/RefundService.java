@@ -33,6 +33,7 @@ public class RefundService {
         if (!order.getUserId().equals(actorId)) {
             throw BusinessException.forbidden("无权申请该订单退款");
         }
+        order.requireLegacy();
         if (!"PAID".equals(order.getPaymentStatus())) {
             throw BusinessException.conflict("仅已支付订单可退款");
         }
@@ -106,8 +107,10 @@ public class RefundService {
         if (status == null || !DECISION_STATUSES.contains(status)) {
             throw BusinessException.validation("退款处理状态不合法");
         }
+        if (refunds.isWalletRefund(id)) throw BusinessException.conflict("请使用钱包退款接口");
         RefundRequest current = refunds.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("退款申请不存在"));
+        orders.findById(current.getOrderId()).ifPresent(Order::requireLegacy);
         if (!"PENDING".equals(current.getStatus())) {
             throw BusinessException.conflict("退款已处理");
         }
