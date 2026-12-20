@@ -56,6 +56,7 @@ services:
           -f /migrations/20261219_points_refunds.sql
           -f /migrations/20261219_reviews.sql
           -f /migrations/20261219_wallet.sql
+          -f /migrations/20261220_monitor.sql
     restart: "no"
 
 volumes:

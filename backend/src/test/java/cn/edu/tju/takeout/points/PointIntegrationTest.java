@@ -19,6 +19,7 @@ class PointIntegrationTest {
     @Autowired PointService points;
     @Autowired PointRuleService rules;
     @Autowired JdbcTemplate db;
+    @Autowired org.mybatis.spring.SqlSessionTemplate session;
     @Autowired Clock clock;
 
     @Test
@@ -44,6 +45,8 @@ class PointIntegrationTest {
         assertThat(points.summary(user).availablePoints()).isEqualTo(150);
         assertThat(points.lots(user,new PageRequest(1,20))).containsEntry("total",2L);
         db.update("UPDATE point_lots SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1' DAY WHERE user_id=?",user);
+        // JDBC 修改测试数据不会使同一事务中的 MyBatis 一级缓存失效。
+        session.clearCache();
         assertThat(points.summary(user).availablePoints()).isZero();
         points.expire(user);
         points.expire(user);
