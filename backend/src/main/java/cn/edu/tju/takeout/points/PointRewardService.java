@@ -46,7 +46,8 @@ public class PointRewardService {
         if (event == null || !"PENDING".equals(event.state())) return;
         long user = event.userId();
         points.lock(user);
-        if (!"PENDING".equals(data.event(order).state())) return;
+        // 扫描后可能已有其他消费者完成发放或安排了退避重试。
+        if (data.lockDue(order, clock.instant()) == null) return;
         BigDecimal refunded = data.total(order);
         if (refunded.compareTo(event.paid()) < 0) {
             long granted = points.grant(user, "order:" + order, PointRule.Channel.ORDER_COMPLETED,

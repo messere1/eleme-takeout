@@ -21,9 +21,14 @@ interface PointSettlementMapper {
     @Select("SELECT order_id,user_id,paid,occurred_at,state,attempts FROM point_reward_events WHERE order_id=#{id}")
     Event event(long id);
 
-    @Select("SELECT order_id FROM point_reward_events WHERE state='PENDING' AND next_attempt<=#{now} "
+    @Select("SELECT order_id,user_id,paid,occurred_at,state,attempts FROM point_reward_events "
+            + "WHERE state='PENDING' AND next_attempt<=#{now} "
             + "ORDER BY next_attempt,order_id LIMIT 50")
-    List<Long> due(Instant now);
+    List<Event> due(Instant now);
+
+    @Select("SELECT order_id FROM point_reward_events WHERE order_id=#{order} AND state='PENDING' "
+            + "AND next_attempt<=#{now} FOR UPDATE")
+    Long lockDue(long order, Instant now);
 
     @Update("UPDATE point_reward_events SET state='DONE' WHERE order_id=#{id}")
     void done(long id);

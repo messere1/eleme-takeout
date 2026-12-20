@@ -21,8 +21,8 @@ class PointRewardTask {
 
     @Scheduled(fixedDelay = 1000)
     public void dispatch() {
-        for (long order : data.due(clock.instant())) {
-            var event = data.event(order);
+        for (var event : data.due(clock.instant())) {
+            long order = event.orderId();
             try {
                 rewards.process(order);
             } catch (RuntimeException failure) {

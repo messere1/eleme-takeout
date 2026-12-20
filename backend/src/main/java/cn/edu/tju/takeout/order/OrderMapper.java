@@ -11,6 +11,26 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface OrderMapper {
+    // 旧版本已全额退款但仍处于履约状态的订单也不得继续推进。
+    String NOT_FULLY_REFUNDED = """
+             AND NOT EXISTS (SELECT 1 FROM wallet_payments p WHERE p.order_id=orders.id AND p.refunded=p.paid)
+            """;
+
+    // 退款进度使用累计批准原额，不扣除奖励回收金额。
+    String REFUND_STATUS = """
+            COALESCE((SELECT CASE WHEN w.refunded = w.paid THEN 'REFUNDED'
+                    WHEN w.refunded > 0 THEN 'PARTIALLY_REFUNDED' ELSE 'NONE' END
+                    FROM wallet_payments w WHERE w.order_id = orders.id), 'NONE') AS refund_status
+            """;
+
+    @Update("""
+            UPDATE orders SET status='CANCELLED'
+            WHERE id=#{id} AND settlement_mode='WALLET' AND status=#{previous}
+              AND status IN ('CREATED','ACCEPTED','DELIVERING','DELIVERED')
+              AND EXISTS (SELECT 1 FROM wallet_payments p WHERE p.order_id=orders.id AND p.paid=p.refunded)
+            """)
+    int cancelFullyRefunded(long id, String previous);
+
     @Insert("""
             INSERT INTO orders(order_no, user_id, shop_id, total_amount, status, address,
               recipient_name, recipient_phone, delivery_address, payment_status, payment_deadline, paid_at, rider_id, created_at, settlement_mode)
@@ -30,7 +50,9 @@ public interface OrderMapper {
 
     @Select("""
             <script>
-            SELECT * FROM orders WHERE user_id = #{userId}
+            SELECT orders.*,
+            """ + REFUND_STATUS + """
+            FROM orders WHERE user_id = #{userId}
             <if test='status != null and status != ""'> AND status = #{status} </if>
             <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
             <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
@@ -55,7 +77,9 @@ public interface OrderMapper {
 
     @Select("""
             <script>
-            SELECT * FROM orders WHERE shop_id = #{shopId}
+            SELECT orders.*,
+            """ + REFUND_STATUS + """
+            FROM orders WHERE shop_id = #{shopId}
             <if test='status != null and status != ""'> AND status = #{status} </if>
             <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
             <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
@@ -78,7 +102,7 @@ public interface OrderMapper {
     long countByShopId(
             Long shopId, String status, LocalDateTime startTime, LocalDateTime endTime);
 
-    @Select("SELECT * FROM orders WHERE id = #{id}")
+    @Select("SELECT orders.*, " + REFUND_STATUS + " FROM orders WHERE id = #{id}")
     Optional<Order> findById(Long id);
 
     @Select("SELECT * FROM orders WHERE id = #{id} FOR UPDATE")
@@ -104,7 +128,7 @@ public interface OrderMapper {
     @Update("""
             UPDATE orders SET status = #{to}
             WHERE id = #{id} AND status = #{from}
-            """)
+            """ + NOT_FULLY_REFUNDED)
     int transitionStatus(Long id, String from, String to);
 
     @Update("""
@@ -126,16 +150,17 @@ public interface OrderMapper {
     @Update("""
             UPDATE orders SET rider_id = #{riderId}, status = 'DELIVERING'
             WHERE id = #{orderId} AND status = 'ACCEPTED' AND payment_status = 'PAID' AND rider_id IS NULL
-            """)
+            """ + NOT_FULLY_REFUNDED)
     int claimForDelivery(Long orderId, Long riderId);
 
-    @Select("SELECT * FROM orders WHERE status = 'ACCEPTED' AND payment_status = 'PAID' AND rider_id IS NULL ORDER BY created_at ASC, id ASC")
+    @Select("SELECT * FROM orders WHERE status = 'ACCEPTED' AND payment_status = 'PAID' AND rider_id IS NULL "
+            + NOT_FULLY_REFUNDED + " ORDER BY created_at ASC, id ASC")
     List<Order> findReadyForDelivery();
 
     @Select("SELECT * FROM orders WHERE rider_id = #{riderId} ORDER BY created_at DESC, id DESC")
     List<Order> findByRiderId(Long riderId);
 
-    @Update("UPDATE orders SET status = 'DELIVERED' WHERE id = #{orderId} AND rider_id = #{riderId} AND status = 'DELIVERING'")
+    @Update("UPDATE orders SET status = 'DELIVERED' WHERE id = #{orderId} AND rider_id = #{riderId} AND status = 'DELIVERING' " + NOT_FULLY_REFUNDED)
     int markDelivered(Long orderId, Long riderId);
 
     // FR-016：管理员侧同样要能按状态、时间查询（此前只支持分页）。

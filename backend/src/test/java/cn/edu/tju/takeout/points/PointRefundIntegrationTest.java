@@ -20,6 +20,7 @@ class PointRefundIntegrationTest {
     @Autowired PointRewardService rewards;
     @Autowired PointRefundService refunds;
     @Autowired PointRewardTask task;
+    @Autowired PointSettlementMapper events;
     @Autowired JdbcTemplate db;
     @Autowired Clock clock;
 
@@ -97,6 +98,27 @@ class PointRefundIntegrationTest {
         assertThat(refund(6, 16, "99", "49.50").pointsReturned()).isEqualTo(50);
         assertThat(refund(5, 17, "60", "60").rewardRecoveredAmount()).isEqualByComparingTo("0.50");
         assertThat(points.summary(USER).availablePoints()).isEqualTo(40);
+    }
+
+    @Test
+    void staleDispatchCannotBypassBackoffOrRetryLimit() {
+        rewards.append(USER, 31, BigDecimal.TEN, clock.instant());
+        db.update("UPDATE point_reward_events SET attempts=1,next_attempt=CURRENT_TIMESTAMP + INTERVAL '1' HOUR "
+                + "WHERE order_id=31");
+        rewards.process(31);
+        assertThat(points.summary(USER).availablePoints()).isZero();
+        db.update("UPDATE point_reward_events SET next_attempt=CURRENT_TIMESTAMP - INTERVAL '1' SECOND "
+                + "WHERE order_id=31");
+        task.dispatch();
+        task.dispatch();
+        assertThat(points.summary(USER).availablePoints()).isEqualTo(10);
+
+        rewards.append(USER, 32, BigDecimal.TEN, clock.instant());
+        db.update("UPDATE point_reward_events SET attempts=4 WHERE order_id=32");
+        events.retry(32, 4, clock.instant());
+        assertThat(events.event(32).state()).isEqualTo("FAILED");
+        rewards.process(32);
+        assertThat(points.summary(USER).availablePoints()).isEqualTo(10);
     }
 
     @Test

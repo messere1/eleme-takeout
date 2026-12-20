@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 
 public class Order {
     private static final int PAYMENT_WINDOW_MINUTES = 15;
+    private String refundStatus = "NONE";
+    public String getRefundStatus() { return refundStatus; }
     private String settlementMode = "LEGACY";
 
     public String getSettlementMode() { return settlementMode; }

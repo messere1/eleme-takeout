@@ -6,6 +6,7 @@ import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.common.ContactMask;
 import cn.edu.tju.takeout.common.PageRequest;
 import cn.edu.tju.takeout.merchant.MerchantMapper;
+import cn.edu.tju.takeout.points.PointRefundService;
 import cn.edu.tju.takeout.product.ProductMapper;
 import cn.edu.tju.takeout.shop.Shop;
 import cn.edu.tju.takeout.shop.ShopMapper;
@@ -22,6 +23,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Service
 public class OrderService {
@@ -263,6 +266,19 @@ public class OrderService {
 
     private OrderView updatedView(Long orderId) {
         return OrderView.from(requireOrder(orderId), orderMapper.findItemsByOrderId(orderId));
+    }
+
+    // 钱包在积分调整之后才更新 refunded，提交前复核，失败时整笔退款回滚。
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onFullRefund(PointRefundService.FullyAdjusted event) {
+        var order = orderMapper.findByIdForUpdate(event.orderId()).orElse(null);
+        if (order == null || !"WALLET".equals(order.getSettlementMode())) return;
+        String previous = order.getStatus();
+        if ("COMPLETED".equals(previous) || "CANCELLED".equals(previous)) return;
+        if (orderMapper.cancelFullyRefunded(order.getId(), previous) != 1) {
+            throw BusinessException.conflict("订单退款与钱包结算不一致");
+        }
+        if ("CREATED".equals(previous)) restoreStock(orderMapper.findItemsByOrderId(order.getId()));
     }
 
     private void restoreStock(List<OrderItem> items) {

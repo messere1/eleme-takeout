@@ -52,6 +52,20 @@
 
 ## 验证
 
+### 2026-12-20 订单退款联调
+
+钱包审批继续在同一事务内调用 adjustForRefund 并更新 wallet_payments.refunded。积分按累计批准原额结清时发出 FullyAdjusted 事件，OrderService 在 BEFORE_COMMIT 阶段复核钱包累计退款并关闭未完成订单。事件依赖同一个 Spring 事务，钱包组无需重复调用取消或恢复库存。若以后跳过零积分订单的积分调整，需同步迁移事件发布点。
+
+| 全退前状态 | 全退后 | 库存和评价 |
+| --- | --- | --- |
+| CREATED | CANCELLED | 商家尚未接单，恢复一次库存，不能评价 |
+| ACCEPTED、DELIVERING、DELIVERED | CANCELLED | 已接单不自动回补，不再配送或确认，不能评价 |
+| COMPLETED | COMPLETED | 保留评价资格，评论奖励独立，消费奖励按售后规则撤销 |
+
+旧数据中已全退但仍在履约的订单，查询时按支付快照识别并阻止继续履约。上线前需人工核对历史状态与库存，不自动追溯补库存。
+
+在 backend 下执行 `mvn test -Dtest=WalletOrderFlowTest`。隔离 H2 库验证支付重放、退款重放与并发审批、配送各阶段、混合来源分次退款、关联补差、积分过期后的支付回滚。测试不替代 PostgreSQL 多实例验证。
+
 在 backend 下运行 `mvn test -Dtest=PointIntegrationTest,PointRefundIntegrationTest`。H2 覆盖积分规则、批次、重复发放、提前退款、重复审批、历史比例、自然过期及关联补差。钱包资金分录和 V2 HTTP 测试见[钱包联调记录](wallet-backend.md)，真实 PostgreSQL 并发仍需专项验证。
 
 ## 评论奖励

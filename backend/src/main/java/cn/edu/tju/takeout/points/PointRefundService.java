@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,9 +19,13 @@ public class PointRefundService {
     private final PointService points;
     private final PointMapper ledger;
     private final PointSettlementMapper data;
+    public record FullyAdjusted(long orderId) {}
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    PointRefundService(PointService points, PointMapper ledger, PointSettlementMapper data, Clock clock) {
+    PointRefundService(PointService points, PointMapper ledger, PointSettlementMapper data, Clock clock,
+                       ApplicationEventPublisher events) {
+        this.events = events;
         this.points = points;
         this.ledger = ledger;
         this.data = data;
@@ -61,6 +66,7 @@ public class PointRefundService {
         var receipt = new PointSettlementMapper.Receipt(context.refundId, order, user, paid, amount,
                 returned.points, revoked.points, revoked.money, returned.money);
         data.save(receipt, now);
+        if (after.compareTo(paid) == 0) events.publishEvent(new FullyAdjusted(order));
         return result(receipt);
     }
 
