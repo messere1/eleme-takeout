@@ -1,5 +1,7 @@
 package cn.edu.tju.takeout.monitor;
 
+import cn.edu.tju.takeout.admin.RuleAudit;
+
 import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.common.PageRequest;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -31,13 +33,15 @@ public class AlertService {
     private final ObjectMapper json;
     private final ApiMetrics samples;
     private final Clock clock;
+    private final RuleAudit audit;
     private final TransactionTemplate tx;
     private final Map<String, AlertMetric> metrics;
     private final Map<String, AlertChannel> channels;
 
-    public AlertService(JdbcTemplate db, ObjectMapper json, ApiMetrics samples, Clock clock,
+    public AlertService(JdbcTemplate db, ObjectMapper json, ApiMetrics samples, Clock clock, RuleAudit audit,
                         TransactionTemplate tx, Map<String, AlertMetric> metrics, Map<String, AlertChannel> channels) {
         this.db = db;
+        this.audit = audit;
         this.json = json;
         this.samples = samples;
         this.clock = clock;
@@ -99,13 +103,16 @@ public class AlertService {
         } catch (DuplicateKeyException ex) {
             throw BusinessException.conflict("已存在启用的同类规则");
         }
+        audit.record(admin, RuleAudit.Type.API_ALERT, result.ruleId, null, result);
         return result;
     }
 
     @Transactional
-    public Rule update(String id, Input in) {
+    public Rule update(long admin, String id, Input in) {
         if (in.expectedVersion == null || in.expectedVersion < 1) throw BusinessException.validation("版本无效");
         String active = activeKey(in);
+        Rule before = db.query("select * from api_alert_rule where id=? for update", this::rule, id)
+                .stream().findFirst().orElseThrow(() -> BusinessException.notFound("告警规则不存在"));
         try {
             int changed = db.update("""
                     update api_alert_rule set version=version+1,method=?,route=?,metric=?,threshold=?,cooldown=?,
@@ -113,15 +120,14 @@ public class AlertService {
                     """, in.method, in.route, in.metric, in.threshold, in.cooldownSeconds,
                     String.join(",", in.channels), in.enabled, active, clock.instant().getEpochSecond(), id, in.expectedVersion);
             if (changed == 0) {
-                if (db.queryForList("select id from api_alert_rule where id=?", id).isEmpty()) {
-                    throw BusinessException.notFound("告警规则不存在");
-                }
                 throw new BusinessException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "请刷新规则版本");
             }
         } catch (DuplicateKeyException ex) {
             throw BusinessException.conflict("已存在启用的同类规则");
         }
-        return db.queryForObject("select * from api_alert_rule where id=?", this::rule, id);
+        Rule after = db.queryForObject("select * from api_alert_rule where id=?", this::rule, id);
+        audit.record(admin, RuleAudit.Type.API_ALERT, id, before, after);
+        return after;
     }
 
     private Event event(ResultSet rs, int index) throws SQLException {

@@ -1,5 +1,18 @@
 # 轻量级外卖服务平台接口文档 V2.0
 
+> 2026-12-20 管理员规则审计已接入。已有库部署前需执行 [规则审计迁移](../../database/migrations/20261220_rule_audit.sql)。新库和 Compose 升级流程已包含该表。
+
+管理员创建、启停积分规则或创建、修改告警规则时，服务端从登录身份获取操作人，接口参数和响应保持不变。成功写入与审计共用事务，审计失败时规则变更回滚。创建请求的幂等重放、校验失败和版本冲突不新增成功记录。
+
+运维可按规则类型（POINT 或 API_ALERT）和编号查询 `admin_rule_audit`。创建时 `before_json` 为空，更新时保存前后两个版本的业务配置。不会回填历史操作。原管理员状态变更和钱包操作仍分别记录在 `admin_audit_logs` 和 `wallet_audit`。
+
+```sql
+SELECT admin_id, action, rule_type, rule_id, created_at, before_json, after_json
+FROM admin_rule_audit
+WHERE rule_type = 'POINT' AND rule_id = '123'
+ORDER BY audit_id DESC;
+```
+
 > 2026-12-19 积分变更见[后端联调说明](points-backend.md)。本轮只做订单抵扣，商城为历史规划。确认收货后异步发放，退款按历史实际优惠扣回，停止新增待冲抵积分。V2 钱包结算已接入，详见[钱包实现与验证记录](wallet-backend.md)。
 
 本文件是当前 TDD 基线。候选管理查询与报文示例见 [V2.1 增补提案](api-v2.1.md)，尚未纳入本版接口数量。

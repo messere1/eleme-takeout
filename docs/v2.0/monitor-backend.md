@@ -6,6 +6,7 @@
 
 ```powershell
 psql -h localhost -p 5432 -U take_out -d take_out -v ON_ERROR_STOP=1 -f database/migrations/20261220_monitor.sql
+psql -h localhost -p 5432 -U take_out -d take_out -v ON_ERROR_STOP=1 -f database/migrations/20261220_rule_audit.sql
 ```
 
 监控默认开启。独立 HTTP 服务仅监听后端所在机器的回环地址，容器内的回环地址不能直接从宿主机访问。端口冲突时记录启动错误，主应用可继续运行。可通过 Spring 属性 `monitor.http.port` 修改端口，或用 `monitor.http.enabled=false` 关闭独立入口。测试配置关闭固定端口与后台轮询。

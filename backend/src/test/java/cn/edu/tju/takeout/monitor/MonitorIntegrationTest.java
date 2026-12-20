@@ -37,6 +37,7 @@ class MonitorIntegrationTest {
     @Autowired ObjectMapper mapper;
     @Autowired ApiMetrics metrics;
     @Autowired AlertService alerts;
+    @Autowired cn.edu.tju.takeout.admin.RuleAudit audit;
     @Autowired Clock clock;
     @Autowired JdbcTemplate db;
     @Autowired TransactionTemplate tx;
@@ -44,7 +45,7 @@ class MonitorIntegrationTest {
     @Test
     void failedChannelRetriesWithDelayAndStopsAfterThreeAttempts() throws Exception {
         AlertChannel failing = event -> { throw new java.io.IOException(); };
-        var service = new AlertService(db, mapper, metrics, clock, tx,
+        var service = new AlertService(db, mapper, metrics, clock, audit, tx,
                 Map.of("TPS", new TpsMetric()), Map.of("TEST", failing));
         var input = new AlertService.Input("GET", "/api/v1/shops", "TPS", 1, 5, List.of("TEST"), true, null);
         var rule = service.create(1, "retry", input);
@@ -124,6 +125,12 @@ class MonitorIntegrationTest {
                 .content(RULE.replace("true", "false,\"expectedVersion\":1"));
         mvc.perform(edit).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
         mvc.perform(edit).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+        var logs = db.queryForList("select * from admin_rule_audit where rule_type='API_ALERT' and rule_id=? order by audit_id", id);
+        assertEquals(2, logs.size());
+        assertNull(logs.get(0).get("before_json"));
+        assertEquals(987654L, logs.get(1).get("admin_id"));
+        assertEquals(logs.get(0).get("after_json"), logs.get(1).get("before_json"));
+        assertFalse(mapper.readTree((String) logs.get(1).get("after_json")).get("enabled").asBoolean());
     }
 
     @Test

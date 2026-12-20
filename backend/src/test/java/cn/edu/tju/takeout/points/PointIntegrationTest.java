@@ -60,7 +60,13 @@ class PointIntegrationTest {
                 now,now.plusSeconds(3600),10,new PointRule.Config(0,2,30,null));
         var rule = rules.create(42,"key",request);
         assertThat(rules.create(42,"key",request)).isEqualTo(rule);
-        assertThat(rules.toggle(rule.ruleId(),new PointRule.Toggle(false,1)).version()).isEqualTo(2);
+        assertThat(rules.toggle(43,rule.ruleId(),new PointRule.Toggle(false,1)).version()).isEqualTo(2);
+        var logs = db.queryForList("select * from admin_rule_audit where rule_type='POINT' and rule_id=? order by audit_id",
+                Long.toString(rule.ruleId()));
+        assertThat(logs).hasSize(2);
+        assertThat(logs.get(0)).containsEntry("admin_id", 42L).containsEntry("action", "CREATE");
+        assertThat(logs.get(1)).containsEntry("admin_id", 43L).containsEntry("action", "UPDATE");
+        assertThat(logs.get(1).get("before_json")).isEqualTo(logs.get(0).get("after_json"));
         assertThat(rules.list(PointRule.Kind.EARN, PointRule.Channel.ORDER_COMPLETED,
                 new PageRequest(1,20))).containsEntry("total",3L);
     }

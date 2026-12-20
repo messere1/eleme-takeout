@@ -30,7 +30,8 @@ public class AdminPointRuleController {
     }
 
     @PatchMapping("/{ruleId}")
-    public ApiResponse<PointRule> toggle(@PathVariable long ruleId, @RequestBody PointRule.Toggle request) {
-        return ApiResponse.success(service.toggle(ruleId, request));
+    public ApiResponse<PointRule> toggle(@AuthenticationPrincipal UserPrincipal actor,
+            @PathVariable long ruleId, @RequestBody PointRule.Toggle request) {
+        return ApiResponse.success(service.toggle(actor.userId(), ruleId, request));
     }
 }

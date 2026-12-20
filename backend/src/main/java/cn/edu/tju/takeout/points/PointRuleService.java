@@ -1,5 +1,7 @@
 package cn.edu.tju.takeout.points;
 
+import cn.edu.tju.takeout.admin.RuleAudit;
+
 import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.common.PageRequest;
 import java.time.Clock;
@@ -12,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 class PointRuleService {
     private final PointRuleRepository rules;
     private final Clock clock;
+    private final RuleAudit audit;
 
-    PointRuleService(PointRuleRepository rules, Clock clock) {
+    PointRuleService(PointRuleRepository rules, Clock clock, RuleAudit audit) {
+        this.audit = audit;
         this.rules = rules;
         this.clock = clock;
     }
@@ -40,11 +44,12 @@ class PointRuleService {
         }
         var rule = request.create(rules.nextId());
         rules.insert(rule, clock.instant(), actor, key);
+        audit.record(actor, RuleAudit.Type.POINT, Long.toString(rule.ruleId()), null, rule);
         return rule;
     }
 
     @Transactional
-    public PointRule toggle(long id, PointRule.Toggle change) {
+    public PointRule toggle(long actor, long id, PointRule.Toggle change) {
         if (change.enabled() == null || change.expectedVersion() == null || change.expectedVersion() < 1) {
             throw BusinessException.validation("请提供开关状态和有效版本");
         }
@@ -55,6 +60,7 @@ class PointRuleService {
         var rule = new PointRule(id, old.version()+1, old.kind(), old.channel(), change.enabled(),
                 old.effectiveFrom(), old.effectiveTo(), old.priority(), old.config());
         rules.insert(rule, clock.instant(), null, null);
+        audit.record(actor, RuleAudit.Type.POINT, Long.toString(id), old, rule);
         return rule;
     }
 }

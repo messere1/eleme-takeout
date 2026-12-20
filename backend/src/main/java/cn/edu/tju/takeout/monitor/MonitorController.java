@@ -43,8 +43,9 @@ public class MonitorController {
     }
 
     @PatchMapping("/api-alert-rules/{id}")
-    ApiResponse<?> update(@PathVariable String id, @Valid @RequestBody AlertService.Input input) {
-        return ApiResponse.success(alerts.update(id, input));
+    ApiResponse<?> update(@AuthenticationPrincipal UserPrincipal admin,
+            @PathVariable String id, @Valid @RequestBody AlertService.Input input) {
+        return ApiResponse.success(alerts.update(admin.userId(), id, input));
     }
 
     @GetMapping("/api-alert-events")
