@@ -31,6 +31,15 @@ public interface OrderMapper {
             """)
     int cancelFullyRefunded(long id, String previous);
 
+    // 列表与总数查询共享相同的 MyBatis 筛选条件，避免分页结果与总数不一致。
+    String SCRIPT_START = "<script>\n";
+    String SCRIPT_END = "</script>";
+    String ORDER_FILTERS = """
+            <if test='status != null and status != ""'> AND status = #{status} </if>
+            <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
+            <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
+            """;
+
     @Insert("""
             INSERT INTO orders(order_no, user_id, shop_id, total_amount, status, address,
               recipient_name, recipient_phone, delivery_address, payment_status, payment_deadline, paid_at, rider_id, created_at, settlement_mode)
@@ -48,57 +57,39 @@ public interface OrderMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void insertItem(OrderItem item);
 
-    @Select("""
-            <script>
+    @Select(SCRIPT_START + """
             SELECT orders.*,
             """ + REFUND_STATUS + """
             FROM orders WHERE user_id = #{userId}
-            <if test='status != null and status != ""'> AND status = #{status} </if>
-            <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
-            <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
+            """ + ORDER_FILTERS + """
             ORDER BY created_at DESC, id DESC
             LIMIT #{limit} OFFSET #{offset}
-            </script>
-            """)
+            """ + SCRIPT_END)
     List<Order> findPageByUserId(
             Long userId, String status, LocalDateTime startTime, LocalDateTime endTime,
             Integer limit, Integer offset);
 
-    @Select("""
-            <script>
+    @Select(SCRIPT_START + """
             SELECT COUNT(*) FROM orders WHERE user_id = #{userId}
-            <if test='status != null and status != ""'> AND status = #{status} </if>
-            <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
-            <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
-            </script>
-            """)
+            """ + ORDER_FILTERS + SCRIPT_END)
     long countByUserId(
             Long userId, String status, LocalDateTime startTime, LocalDateTime endTime);
 
-    @Select("""
-            <script>
+    @Select(SCRIPT_START + """
             SELECT orders.*,
             """ + REFUND_STATUS + """
             FROM orders WHERE shop_id = #{shopId}
-            <if test='status != null and status != ""'> AND status = #{status} </if>
-            <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
-            <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
+            """ + ORDER_FILTERS + """
             ORDER BY created_at DESC, id DESC
             LIMIT #{limit} OFFSET #{offset}
-            </script>
-            """)
+            """ + SCRIPT_END)
     List<Order> findPageByShopId(
             Long shopId, String status, LocalDateTime startTime, LocalDateTime endTime,
             Integer limit, Integer offset);
 
-    @Select("""
-            <script>
+    @Select(SCRIPT_START + """
             SELECT COUNT(*) FROM orders WHERE shop_id = #{shopId}
-            <if test='status != null and status != ""'> AND status = #{status} </if>
-            <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
-            <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
-            </script>
-            """)
+            """ + ORDER_FILTERS + SCRIPT_END)
     long countByShopId(
             Long shopId, String status, LocalDateTime startTime, LocalDateTime endTime);
 
@@ -115,7 +106,7 @@ public interface OrderMapper {
             FROM order_items oi
             LEFT JOIN products p ON p.id = oi.product_id
             WHERE oi.order_id = #{orderId}
-            ORDER BY oi.id ASC
+            ORDER BY oi.id
             """)
     List<OrderItem> findItemsByOrderId(Long orderId);
 
@@ -154,7 +145,7 @@ public interface OrderMapper {
     int claimForDelivery(Long orderId, Long riderId);
 
     @Select("SELECT * FROM orders WHERE status = 'ACCEPTED' AND payment_status = 'PAID' AND rider_id IS NULL "
-            + NOT_FULLY_REFUNDED + " ORDER BY created_at ASC, id ASC")
+            + NOT_FULLY_REFUNDED + " ORDER BY created_at, id")
     List<Order> findReadyForDelivery();
 
     @Select("SELECT * FROM orders WHERE rider_id = #{riderId} ORDER BY created_at DESC, id DESC")
@@ -164,30 +155,15 @@ public interface OrderMapper {
     int markDelivered(Long orderId, Long riderId);
 
     // FR-016：管理员侧同样要能按状态、时间查询（此前只支持分页）。
-    @Select("""
-            <script>
-            SELECT * FROM orders
-            <where>
-              <if test='status != null and status != ""'> AND status = #{status} </if>
-              <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
-              <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
-            </where>
+    String ADMIN_FROM = " FROM orders <where>" + ORDER_FILTERS + "</where>\n";
+
+    @Select(SCRIPT_START + "SELECT *" + ADMIN_FROM + """
             ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
-            </script>
-            """)
+            """ + SCRIPT_END)
     List<Order> findPageForAdmin(
             String status, LocalDateTime startTime, LocalDateTime endTime, int limit, int offset);
 
-    @Select("""
-            <script>
-            SELECT COUNT(*) FROM orders
-            <where>
-              <if test='status != null and status != ""'> AND status = #{status} </if>
-              <if test='startTime != null'> AND created_at &gt;= #{startTime} </if>
-              <if test='endTime != null'> AND created_at &lt;= #{endTime} </if>
-            </where>
-            </script>
-            """)
+    @Select(SCRIPT_START + "SELECT COUNT(*)" + ADMIN_FROM + SCRIPT_END)
     long countForAdmin(String status, LocalDateTime startTime, LocalDateTime endTime);
     @Update("UPDATE orders SET status = #{status} WHERE id = #{id}") int setStatusForAdmin(Long id, String status);
     @Select("SELECT COUNT(*) FROM orders WHERE user_id=#{userId} AND status NOT IN ('COMPLETED','CANCELLED')")

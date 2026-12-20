@@ -33,7 +33,7 @@ interface PointSettlementMapper {
     @Update("UPDATE point_reward_events SET state='DONE' WHERE order_id=#{id}")
     void done(long id);
 
-    @Update("UPDATE point_reward_events SET attempts=attempts+1,next_attempt=#{next},"
+    @Update("UPDATE point_reward_events SET attempts = attempts + 1, next_attempt = #{next},"
             + "state=CASE WHEN attempts>=4 THEN 'FAILED' ELSE 'PENDING' END "
             + "WHERE order_id=#{id} AND state='PENDING' AND attempts=#{attempts}")
     void retry(long id, int attempts, Instant next);
@@ -78,7 +78,7 @@ interface PointSettlementMapper {
     @Update("UPDATE point_lots SET remaining_points=remaining_points+#{count} WHERE id=#{lot}")
     void restore(long lot, long count);
 
-    @Update("UPDATE point_allocations SET recovered_points=#{count},recovered_amount=#{amount} "
+    @Update("UPDATE point_allocations SET recovered_points = #{count}, recovered_amount = #{amount} "
             + "WHERE spend_entry_id=#{entry} AND lot_id=#{lot}")
     void recover(long entry, long lot, long count, BigDecimal amount);
 }
