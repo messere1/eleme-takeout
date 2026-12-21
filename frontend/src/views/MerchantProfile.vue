@@ -95,12 +95,13 @@ async function remove(){if(!window.confirm('确认注销商家账号？请先完
 
 <style scoped>
 .profile-page {
-  max-width: 32rem;
-  margin: 1.5rem auto;
+  max-width: 44rem;
+  margin: 1rem auto 2rem;
   background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.5rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 1.55rem 1.7rem;
+  box-shadow: var(--shadow-card);
 }
 .profile-page h2 { margin: 0 0 1rem; }
 .manage-links {
@@ -161,11 +162,12 @@ async function remove(){if(!window.confirm('确认注销商家账号？请先完
 .actions button {
   border: 0;
   border-radius: 999px;
-  padding: 0.5rem 1.2rem;
+  padding: 0.54rem 1.35rem;
   background: var(--brand-gradient);
-  color: #2b1d00;
+  color: #ffffff;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 4px 12px rgba(255, 85, 0, 0.2);
 }
 .actions .danger {
   background: #fff1e8;

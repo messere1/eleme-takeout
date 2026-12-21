@@ -2,6 +2,7 @@
 // 积分中心（SRS V2.0 §7.5 / FR-P）：概览 + 明细 + 批次 + 商城兑换 + 兑换记录。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { getProfile } from '@/api/user'
 import { describeError, newIdempotencyKey } from '@/api/v2/client'
 import {
   getMyPoints,
@@ -165,8 +166,18 @@ const expiringHint = computed(() => {
 })
 
 onMounted(async () => {
-  await loadOverview()
-  await loadEntries(1)
+  await Promise.all([
+    loadOverview(),
+    loadEntries(1),
+    getProfile()
+      .then((profile) => {
+        if (!profile) return
+        if (!delivery.value.recipientName && profile.nickname) delivery.value.recipientName = profile.nickname
+        if (!delivery.value.recipientPhone && profile.phone) delivery.value.recipientPhone = profile.phone
+        if (!delivery.value.deliveryAddress && profile.address) delivery.value.deliveryAddress = profile.address
+      })
+      .catch(() => {}),
+  ])
 })
 </script>
 
@@ -222,39 +233,129 @@ onMounted(async () => {
     <PointsLotList v-else-if="tab === 'lots'" :lots="lots" :error="lotsError" />
     <template v-else-if="tab === 'mall'">
       <section class="delivery">
-        <strong>收货信息</strong>
-        <input v-model.trim="delivery.recipientName" maxlength="50" placeholder="收货人" aria-label="收货人" />
-        <input v-model.trim="delivery.recipientPhone" maxlength="11" type="tel" placeholder="手机号码" aria-label="手机号码" />
-        <input v-model.trim="delivery.deliveryAddress" maxlength="255" placeholder="详细配送地址" aria-label="详细配送地址" />
-        <small>商品使用积分兑换，配送费按单从钱包本金支付。兑换订单及评价不再奖励积分。</small>
+        <div class="delivery-head">
+          <strong>兑换收货信息</strong>
+          <small>已自动同步账号资料，可按需修改</small>
+        </div>
+        <div class="delivery-grid">
+          <label class="delivery-field">
+            <span>收货人</span>
+            <input v-model.trim="delivery.recipientName" maxlength="50" placeholder="收货人" aria-label="收货人" />
+          </label>
+          <label class="delivery-field">
+            <span>手机号码</span>
+            <input v-model.trim="delivery.recipientPhone" maxlength="11" type="tel" placeholder="11 位手机号" aria-label="手机号码" />
+          </label>
+          <label class="delivery-field full">
+            <span>配送地址</span>
+            <input v-model.trim="delivery.deliveryAddress" maxlength="255" placeholder="详细配送地址" aria-label="详细配送地址" />
+          </label>
+        </div>
+        <small class="delivery-note">商品使用积分兑换，配送费按单从钱包本金支付。兑换订单及评价不再奖励积分。</small>
       </section>
-    <PointsMall
-      :items="mall"
-      :loading="mallLoading"
-      :error="mallError"
-      :redeeming="redeeming"
-      @redeem="redeem"
-    />
-      <nav v-if="mallPages > 1" class="tabs">
-        <button :disabled="mallPage <= 1 || mallLoading" @click="loadMall(mallPage-1)">上一页</button>
-        <button :disabled="mallPage >= mallPages || mallLoading" @click="loadMall(mallPage+1)">下一页</button>
+      <PointsMall
+        :items="mall"
+        :loading="mallLoading"
+        :error="mallError"
+        :redeeming="redeeming"
+        @redeem="redeem"
+      />
+      <nav v-if="mallPages > 1" class="pager">
+        <button class="pager-btn" :disabled="mallPage <= 1 || mallLoading" @click="loadMall(mallPage - 1)">上一页</button>
+        <span class="pager-num num">{{ mallPage }} / {{ mallPages }}</span>
+        <button class="pager-btn" :disabled="mallPage >= mallPages || mallLoading" @click="loadMall(mallPage + 1)">下一页</button>
       </nav>
     </template>
     <template v-else>
       <PointsRedemptionList :items="redemptions" :error="redemptionError" />
-      <nav v-if="historyPages > 1" class="tabs">
-        <button :disabled="historyPage <= 1" @click="loadRedemptions(historyPage-1)">上一页</button>
-        <button :disabled="historyPage >= historyPages" @click="loadRedemptions(historyPage+1)">下一页</button>
+      <nav v-if="historyPages > 1" class="pager">
+        <button class="pager-btn" :disabled="historyPage <= 1" @click="loadRedemptions(historyPage - 1)">上一页</button>
+        <span class="pager-num num">{{ historyPage }} / {{ historyPages }}</span>
+        <button class="pager-btn" :disabled="historyPage >= historyPages" @click="loadRedemptions(historyPage + 1)">下一页</button>
       </nav>
     </template>
   </section>
 </template>
 
 <style scoped>
-.delivery { display: grid; gap: 10px; background: white; padding: 18px; border-radius: 14px; margin-bottom: 14px; }
-.delivery input { padding: 10px; border: 1px solid #ddd; border-radius: 8px; min-width: 0; }
+.delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  padding: 1.1rem 1.25rem;
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+.delivery-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.delivery-head small {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+.delivery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.delivery-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.delivery-field.full {
+  grid-column: 1 / -1;
+}
+.delivery input {
+  padding: 0.56rem 0.75rem;
+  border: 1px solid #e2e6ed;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  min-width: 0;
+}
+.delivery input:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(255, 85, 0, 0.12);
+}
+.delivery-note {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+}
+.pager-btn {
+  border: 1px solid #e2e6ed;
+  background: #ffffff;
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 0.4rem 0.95rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pager-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pager-num {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
 .points-page {
-  max-width: 46rem;
+  max-width: 52rem;
   margin: 0 auto;
   display: flex;
   flex-direction: column;

@@ -267,14 +267,23 @@ onUnmounted(() => clearInterval(timer))
       </div>
       <p v-if="liveError" class="error-box">{{ liveError }}</p>
       <template v-else-if="live">
-        <div class="filters stats">
-          <span>请求 <b>{{ live.requests }}</b></span><span>峰值 <b>{{ peak }} TPS</b></span>
-          <span>4xx <b>{{ live.clientErrors }}</b></span><span>5xx <b>{{ live.serverErrors }}</b></span>
-          <span>错误率 <b>{{ live.requests ? fmtNum(100 * (live.clientErrors + live.serverErrors) / live.requests) + '%' : '—' }}</b></span>
+        <div class="live-kpis stats">
+          <div class="live-kpi"><span>请求</span><b class="num">{{ live.requests }}</b></div>
+          <div class="live-kpi accent"><span>峰值</span><b class="num">{{ peak }} TPS</b></div>
+          <div class="live-kpi"><span>4xx</span><b class="num">{{ live.clientErrors }}</b></div>
+          <div class="live-kpi" :class="{ err: live.serverErrors > 0 }"><span>5xx</span><b class="num">{{ live.serverErrors }}</b></div>
+          <div class="live-kpi"><span>错误率</span><b class="num">{{ live.requests ? fmtNum(100 * (live.clientErrors + live.serverErrors) / live.requests) + '%' : '—' }}</b></div>
         </div>
         <svg viewBox="0 0 590 100" preserveAspectRatio="none" role="img" aria-label="全站每秒请求数趋势" class="trend">
-          <path d="M0 8H590 M0 50H590 M0 92H590" stroke="#dbe9e9" stroke-dasharray="4 4"/>
-          <polyline :points="trend" fill="none" stroke="#087f76" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          <defs>
+            <linearGradient id="tpsAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#ff5500" stop-opacity="0.24" />
+              <stop offset="100%" stop-color="#ff5500" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          <path d="M0 8H590 M0 50H590 M0 92H590" stroke="#f0e6df" stroke-dasharray="4 4"/>
+          <polygon v-if="trend" :points="`0,96 ${trend} 590,96`" fill="url(#tpsAreaGrad)"/>
+          <polyline :points="trend" fill="none" stroke="#ff5500" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
         </svg>
         <div class="card-head muted"><span>60 秒前</span><span>截至 {{ fmtTime(live.end) }}（本地时间）</span></div>
       </template>
@@ -318,13 +327,13 @@ onUnmounted(() => clearInterval(timer))
         <tbody>
           <tr v-for="row in metrics" :key="`${row.method}-${row.route}-${row.bucketStart}`">
             <td data-label="时间桶">{{ fmtTime(row.bucketStart) }}</td>
-            <td data-label="方法"><span class="pill">{{ row.method }}</span></td>
+            <td data-label="方法"><span class="pill" :class="`m-${(row.method || '').toLowerCase()}`">{{ row.method }}</span></td>
             <td data-label="路由" class="mono">{{ row.route }}</td>
-            <td data-label="请求">{{ row.requestCount }}</td>
-            <td data-label="4xx">{{ row.clientErrorCount }}</td>
-            <td data-label="5xx">{{ row.serverErrorCount }}</td>
-            <td data-label="平均 TPS">{{ fmtNum(row.avgTps) }}</td>
-            <td data-label="峰值 TPS">{{ fmtNum(row.peakTps) }}</td>
+            <td data-label="请求" class="num">{{ row.requestCount }}</td>
+            <td data-label="4xx" class="num">{{ row.clientErrorCount }}</td>
+            <td data-label="5xx" class="num" :class="{ 'err-cell': row.serverErrorCount > 0 }">{{ row.serverErrorCount }}</td>
+            <td data-label="平均 TPS" class="num">{{ fmtNum(row.avgTps) }}</td>
+            <td data-label="峰值 TPS" class="num">{{ fmtNum(row.peakTps) }}</td>
           </tr>
         </tbody>
       </table>
@@ -450,6 +459,52 @@ onUnmounted(() => clearInterval(timer))
 <style scoped src="@/styles/admin.css"></style>
 
 <style scoped>
+.live-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.live-kpi {
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-line);
+}
+.live-kpi.accent {
+  background: #fff7f2;
+  border-color: #ffe0cc;
+}
+.live-kpi.err {
+  background: #fff2f0;
+  border-color: #ffccc7;
+}
+.live-kpi span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.live-kpi b {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.2rem;
+  color: var(--text-primary);
+}
+.live-kpi.accent b {
+  color: var(--brand-primary);
+}
+.live-kpi.err b {
+  color: #cf1322;
+}
+.pill.m-get { background: #edf5ff; color: #1664d6; }
+.pill.m-post { background: #edf9f0; color: #1f7a3e; }
+.pill.m-patch, .pill.m-put { background: #fff5ed; color: #d94600; }
+.pill.m-delete { background: #fff2f0; color: #cf1322; }
+.err-cell { color: #cf1322; font-weight: 700; }
+@media (max-width: 680px) {
+  .live-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .trend { width: 100%; height: 130px; background: #f6fbfa; margin: 12px 0; }
 .stats { gap: 1.4rem; color: #455865; }
 .stats b { color: #096a63; font-size: 1.15rem; }

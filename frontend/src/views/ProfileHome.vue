@@ -71,7 +71,7 @@ onMounted(async () => {
       <div class="me-id">
         <div class="me-name-row">
           <strong class="me-name" data-testid="profile-nickname-text">{{ nickname }}</strong>
-          <span class="vip-chip">普通会员</span>
+          <span class="vip-chip" :class="{ gold: wallet?.vip }">{{ wallet?.vip ? 'VIP 会员' : '普通会员' }}</span>
         </div>
         <span class="me-phone" data-testid="profile-phone-text">{{ maskedPhone }}</span>
       </div>
@@ -129,16 +129,16 @@ onMounted(async () => {
       </div>
       <div class="wallet-grid">
         <RouterLink to="/wallet" class="wallet-cell">
-          <b>¥{{ balance }}</b><span>账户余额</span>
+          <b class="num">¥{{ balance }}</b><span>可用余额</span>
         </RouterLink>
         <RouterLink to="/wallet" class="wallet-cell">
-          <b>¥{{ withdrawable }}</b><span>可提现</span>
+          <b class="num">¥{{ withdrawable }}</b><span>可提现</span>
         </RouterLink>
-        <RouterLink to="/coupons" class="wallet-cell">
-          <b>{{ couponCount }}</b><span>红包可用</span>
+        <RouterLink to="/wallet" class="wallet-cell">
+          <b class="num">¥{{ wallet?.bonusBalance ?? '0.00' }}</b><span>含赠金</span>
         </RouterLink>
-        <RouterLink to="/points" class="wallet-cell">
-          <b>{{ pointBalance }}</b><span>可用积分</span>
+        <RouterLink to="/wallet" class="wallet-cell">
+          <b class="num">¥{{ wallet?.availableCredit ?? '0.00' }}</b><span>可用授信</span>
         </RouterLink>
       </div>
     </section>

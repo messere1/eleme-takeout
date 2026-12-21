@@ -1,8 +1,8 @@
 <script setup>
-// 积分商城：商品卡片 + 兑换数量控制；兑换请求由父页面发起。
 import { reactive } from 'vue'
 import { canRedeemItem, clampRedeemQuantity } from '@/domain/points'
 import { formatInteger } from '@/utils/format'
+import { foodBg, foodEmoji } from '@/domain/shop'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -35,33 +35,70 @@ function redeem(item) {
 
 <template>
   <section class="card">
-    <h3>积分商城</h3>
+    <div class="card-head">
+      <h3>积分商城</h3>
+      <span class="mall-count" v-if="items.length">共 {{ items.length }} 款可兑</span>
+    </div>
     <p v-if="loading" class="muted">加载中…</p>
     <p v-else-if="error" class="error-box" data-testid="mall-error">{{ error }}</p>
     <p v-else-if="!items.length" class="muted" data-testid="mall-empty">暂无可兑换商品</p>
     <div v-else class="mall-grid">
-      <article v-for="item in items" :key="item.itemId" :data-testid="`mall-${item.itemId}`" class="mall-card" :class="{ off: !item.enabled || Number(item.stock) <= 0 }">
-        <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.name" style="width:100%;height:112px;object-fit:cover;border-radius:8px" />
-        <small>{{ item.shopName }}</small>
+      <article
+        v-for="item in items"
+        :key="item.itemId"
+        :data-testid="`mall-${item.itemId}`"
+        class="mall-card"
+        :class="{ off: !item.enabled || Number(item.stock) <= 0 }"
+      >
+        <div class="mall-thumb-wrap">
+          <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.name" class="mall-thumb" />
+          <div v-else class="mall-thumb placeholder" :style="{ background: foodBg(item.name) }">
+            {{ foodEmoji(item.name) }}
+          </div>
+          <span class="stock-pill" :class="{ low: Number(item.stock) > 0 && Number(item.stock) <= 5, zero: Number(item.stock) <= 0 }">
+            {{ !item.enabled ? '已下架' : Number(item.stock) <= 0 ? '已兑完' : `剩 ${formatInteger(item.stock)}` }}
+          </span>
+        </div>
+
+        <span class="mall-shop">{{ item.shopName }}</span>
         <h4>{{ item.name }}</h4>
-        <p class="mall-price">{{ formatInteger(item.pointsPrice) }} 积分</p>
-        <small>配送费 ¥{{ ((item.deliveryFeeCents ?? 0) / 100).toFixed(2) }} / 单</small>
-        <p class="mall-stock">库存 {{ formatInteger(item.stock) }}<span v-if="!item.enabled"> · 已下架</span></p>
+        <div class="mall-price-row">
+          <p class="mall-price num">{{ formatInteger(item.pointsPrice) }} <small>积分</small></p>
+          <span class="fee-tag num">配送 ¥{{ ((item.deliveryFeeCents ?? 0) / 100).toFixed(2) }}</span>
+        </div>
+
         <div class="mall-actions">
-          <input
-            type="number"
-            min="1"
-            :max="Math.max(1, Number(item.stock) || 1)"
-            :value="qtyOf(item)"
-            :data-testid="`mall-qty-${item.itemId}`"
-            :disabled="!canRedeem(item)"
-            @change="setQty(item, $event.target.value)"
-          />
+          <div class="stepper">
+            <button
+              type="button"
+              class="step-btn"
+              aria-label="减少数量"
+              :disabled="!canRedeem(item) || qtyOf(item) <= 1"
+              @click="setQty(item, qtyOf(item) - 1)"
+            >−</button>
+            <input
+              type="number"
+              min="1"
+              :max="Math.max(1, Number(item.stock) || 1)"
+              :value="qtyOf(item)"
+              :data-testid="`mall-qty-${item.itemId}`"
+              :disabled="!canRedeem(item)"
+              @change="setQty(item, $event.target.value)"
+            />
+            <button
+              type="button"
+              class="step-btn"
+              aria-label="增加数量"
+              :disabled="!canRedeem(item) || qtyOf(item) >= (Number(item.stock) || 1)"
+              @click="setQty(item, qtyOf(item) + 1)"
+            >+</button>
+          </div>
           <button
+            class="redeem-btn"
             :data-testid="`mall-redeem-${item.itemId}`"
             :disabled="!canRedeem(item)"
             @click="redeem(item)"
-          >{{ redeeming === item.itemId ? '兑换中…' : '兑换' }}</button>
+          >{{ redeeming === item.itemId ? '兑换中…' : '立即兑换' }}</button>
         </div>
       </article>
     </div>
@@ -71,79 +108,183 @@ function redeem(item) {
 <style scoped>
 .card {
   background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1rem 1.2rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.75rem;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .card h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+.mall-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 .mall-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.85rem;
 }
 .mall-card {
-  border: 1px solid #f0f0f0;
-  border-radius: 12px;
-  padding: 0.8rem;
+  border: 1px solid var(--border-line);
+  border-radius: 14px;
+  padding: 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
   min-width: 0;
+  background: #ffffff;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.mall-card:hover:not(.off) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
 }
 .mall-card.off {
-  opacity: 0.55;
+  opacity: 0.58;
+}
+.mall-thumb-wrap {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 0.25rem;
+}
+.mall-thumb {
+  width: 100%;
+  height: 118px;
+  object-fit: cover;
+  display: block;
+}
+.mall-thumb.placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 2.35rem;
+}
+.stock-pill {
+  position: absolute;
+  right: 0.45rem;
+  top: 0.45rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(20, 25, 34, 0.72);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.stock-pill.low {
+  background: rgba(255, 85, 0, 0.9);
+}
+.stock-pill.zero {
+  background: rgba(107, 114, 128, 0.85);
+}
+.mall-shop {
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 .mall-card h4 {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+.mall-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
 }
 .mall-price {
   margin: 0;
-  color: #ff5000;
+  color: #ff4500;
+  font-size: 1.15rem;
   font-weight: 700;
 }
-.mall-stock {
-  margin: 0;
-  color: #999;
-  font-size: 0.78rem;
+.mall-price small {
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+.fee-tag {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
 }
 .mall-actions {
   display: flex;
-  gap: 0.4rem;
-  margin-top: 0.2rem;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: auto;
+  padding-top: 0.45rem;
 }
-.mall-actions input {
-  width: 3.2rem;
-  border: 1px solid #eee;
-  border-radius: 8px;
-  padding: 0.3rem 0.4rem;
-  font: inherit;
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #e3e7ee;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #ffffff;
 }
-.mall-actions button {
+.step-btn {
+  width: 1.65rem;
+  height: 1.75rem;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+.step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.stepper input {
+  width: 2.1rem;
+  border: none;
+  text-align: center;
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: 0.84rem;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+.stepper input::-webkit-outer-spin-button,
+.stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.redeem-btn {
   flex: 1;
   border: none;
   border-radius: 999px;
   background: var(--brand-gradient);
   color: #fff;
   font-weight: 600;
-  padding: 0.35rem 0;
+  font-size: 0.82rem;
+  padding: 0.44rem 0.65rem;
   cursor: pointer;
   white-space: nowrap;
 }
-.mall-actions button:disabled {
+.redeem-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 .muted {
-  color: #aaa;
+  color: var(--text-muted);
   text-align: center;
+  padding: 1.2rem 0;
   margin: 0;
 }
 .error-box {

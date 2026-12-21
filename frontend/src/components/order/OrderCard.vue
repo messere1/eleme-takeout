@@ -70,11 +70,17 @@ const itemSummary = computed(() => {
 
     <div class="order-foot">
       <div class="order-tags">
-        <span class="order-status">{{ orderStatusText(order.status) }}</span>
+        <span class="order-status" :class="`st-${(order.status || '').toLowerCase()}`">{{ orderStatusText(order.status) }}</span>
         <span v-if="countdown" class="order-countdown">{{ countdown }}</span>
       </div>
-      <strong class="order-amount">¥{{ formatMoney(order.totalAmount) }}</strong>
+      <strong class="order-amount num">¥{{ formatMoney(order.totalAmount) }}</strong>
     <div class="order-actions">
+      <RouterLink
+        v-if="order.status === 'CREATED' && order.paymentStatus === 'UNPAID'"
+        :to="`/orders/${order.id}/pay`"
+        class="pay-now-btn"
+        @click.stop
+      >去支付</RouterLink>
       <button
         v-if="canCancel"
         class="cancel-btn"
@@ -127,15 +133,42 @@ const itemSummary = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.45rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid #f0f0f0;
-  border-radius: 10px;
+  gap: 0.55rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border-line);
+  border-radius: 14px;
+  background: #ffffff;
   cursor: pointer;
-  transition: box-shadow 0.12s ease;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 }
 .order-row:hover {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  border-color: #ffd5bc;
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+.order-status.st-completed {
+  background: #edf9f0 !important;
+  color: #1f7a3e !important;
+}
+.order-status.st-cancelled {
+  background: #f2f4f7 !important;
+  color: #6b7280 !important;
+}
+.order-status.st-delivering,
+.order-status.st-delivered {
+  background: #edf5ff !important;
+  color: #1664d6 !important;
+}
+.pay-now-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.32rem 0.85rem;
+  border-radius: 999px;
+  background: var(--brand-gradient);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
 }
 .order-head {
   display: flex;

@@ -447,11 +447,12 @@ onMounted(load)
 .primary-btn {
   border: none;
   background: var(--brand-gradient);
-  color: #2b1d00;
+  color: #ffffff;
   font-weight: 600;
   border-radius: 999px;
-  padding: 0.45rem 1.1rem;
+  padding: 0.46rem 1.15rem;
   cursor: pointer;
+  box-shadow: 0 4px 10px rgba(255, 85, 0, 0.2);
 }
 .primary-btn.small {
   padding: 0.3rem 0.9rem;

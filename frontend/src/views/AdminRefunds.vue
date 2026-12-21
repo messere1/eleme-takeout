@@ -105,7 +105,7 @@ onMounted(load)
           <button v-for="item in STATUS_FILTERS" :key="item.value" class="chip" :class="{ active: filters.status === item.value }" :data-testid="`admin-refund-filter-${item.value}`" @click="setStatusFilter(item.value)">{{ item.label }}</button>
         </div>
         <div class="filter-row">
-          <input v-model="filters.orderId" data-testid="admin-refund-order" placeholder="按订单 ID 过滤" inputmode="numeric" />
+          <input v-model="filters.orderId" class="shop-input" data-testid="admin-refund-order" placeholder="按订单 ID 过滤" inputmode="numeric" />
           <button class="ghost" :disabled="loading" @click="load">刷新</button>
         </div>
       </div>
@@ -122,7 +122,15 @@ onMounted(load)
           </div>
           <p class="order-line">申请 {{ fmtTime(refund.createdAt) }}<span v-if="refund.handledAt"> · 处理 {{ fmtTime(refund.handledAt) }}</span></p>
           <p class="reason">原因：{{ refund.reason }}</p>
-          <p v-if="refund.status === 'APPROVED'" class="muted">已退回钱包 {{ fmtAmount(refund.walletRefundedAmount) }}，返还积分 {{ refund.pointsReturned || 0 }}</p>
+          <div v-if="refund.evidenceUrls?.length" class="evidence">
+            <a v-for="url in refund.evidenceUrls" :key="url" :href="url" target="_blank" rel="noopener noreferrer">{{ url }}</a>
+          </div>
+          <p v-if="refund.status === 'APPROVED'" class="muted num">
+            已退回钱包 {{ fmtAmount(refund.walletRefundedAmount) }}，返还积分 {{ refund.pointsReturned || 0 }}
+            <span v-if="refund.pointsRevoked"> · 撤销积分 {{ refund.pointsRevoked }}</span>
+            <span v-if="Number(refund.rewardRecoveredAmount) > 0"> · 扣回优惠 {{ fmtAmount(refund.rewardRecoveredAmount) }}</span>
+            <span v-if="Number(refund.recoveryCredit) > 0"> · 关联补偿 {{ fmtAmount(refund.recoveryCredit) }}</span>
+          </p>
           <div v-if="refund.status === 'PENDING'" class="decide">
             <input v-model="draft[refund.refundId].note" :data-testid="`admin-refund-note-${refund.refundId}`" placeholder="备注/驳回原因（驳回必填）" maxlength="255" />
             <button class="primary" :disabled="busyId === refund.refundId" :data-testid="`admin-refund-approve-${refund.refundId}`" @click="decide(refund, true)">通过</button>

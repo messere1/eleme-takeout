@@ -1,5 +1,4 @@
 <script setup>
-// 积分兑换记录列表。
 import { formatDateTime, formatInteger } from '@/utils/format'
 
 defineProps({
@@ -16,13 +15,15 @@ defineProps({
     <ul v-else class="entry-list">
       <li v-for="record in items" :key="record.id" :data-testid="`redemption-${record.id}`" class="entry-row">
         <div class="entry-main">
-          <span class="entry-type">{{ record.itemName }} ×{{ record.quantity }}</span>
-          <small>配送费 ¥{{ ((record.deliveryFeeCents ?? 0) / 100).toFixed(2) }}</small>
-          <span class="entry-delta minus">−{{ formatInteger(record.usedPoints) }}</span>
+          <div class="entry-title-group">
+            <span class="entry-type">{{ record.itemName }} ×{{ record.quantity }}</span>
+            <span class="fee-chip num">配送费 ¥{{ ((record.deliveryFeeCents ?? 0) / 100).toFixed(2) }}</span>
+          </div>
+          <span class="entry-delta minus num">−{{ formatInteger(record.usedPoints) }} 积分</span>
         </div>
         <div class="entry-meta">
           <span>{{ formatDateTime(record.createdAt, '—') }}</span>
-          <RouterLink :to="`/orders/${record.orderId}`">查看订单 ›</RouterLink>
+          <RouterLink :to="`/orders/${record.orderId}`" class="order-link">查看配送订单 ›</RouterLink>
         </div>
       </li>
     </ul>
@@ -32,16 +33,18 @@ defineProps({
 <style scoped>
 .card {
   background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1rem 1.2rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 .card h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.02rem;
+  font-weight: 600;
 }
 .entry-list {
   list-style: none;
@@ -53,40 +56,66 @@ defineProps({
 .entry-row {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px dashed #f0f0f0;
+  gap: 0.35rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px dashed var(--border-line);
 }
 .entry-row:last-child {
   border-bottom: none;
 }
 .entry-main {
   display: flex;
-  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 0.8rem;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
-.entry-meta {
+.entry-title-group {
   display: flex;
-  gap: 0.8rem;
-  color: #aaa;
-  font-size: 0.78rem;
+  align-items: center;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 .entry-type {
   font-weight: 600;
+  color: var(--text-primary);
 }
-.entry-delta {
-  color: #2f9e44;
-  font-weight: 700;
+.fee-chip {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  padding: 0.12rem 0.5rem;
+  border-radius: 6px;
+}
+.entry-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  flex-wrap: wrap;
+}
+.order-link {
+  color: var(--brand-primary-deep);
+  text-decoration: none;
+  font-weight: 600;
+  background: #fff5ed;
+  padding: 0.18rem 0.65rem;
+  border-radius: 999px;
+}
+.order-link:hover {
+  background: #ffe8d6;
 }
 .entry-delta.minus {
   color: #d4380d;
+  font-weight: 700;
+  font-size: 0.96rem;
 }
 .muted {
-  color: #aaa;
+  color: var(--text-muted);
   text-align: center;
+  padding: 1.2rem 0;
   margin: 0;
 }
 .error-box {

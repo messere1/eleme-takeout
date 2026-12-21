@@ -1,7 +1,9 @@
 :root {
-  /* 统一字体栈：中文字体清晰锐利，数字采用等宽对齐 */
-  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-num: "DIN Alternate", "SF Pro Display", "Segoe UI", var(--font-sans);
+  /* 全站统一字体栈：中文锐利现代无衬线、标题几何感、数字等宽对齐、代码/单号清晰等宽 */
+  --font-display: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "SF Pro Display", "Segoe UI Variable Display", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+  --font-sans: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-num: "DIN Alternate", "Bahnschrift", "SF Pro Display", "Segoe UI Variable Display", "Roboto", var(--font-sans);
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, ui-monospace, monospace;
 
   /* 品牌色与中性色阶 */
   --brand-primary: #ff5500;
@@ -13,16 +15,16 @@
   --brand-bg: #f5f6f8;
   --surface-card: #ffffff;
   --surface-subtle: #f7f8fa;
-  --text-primary: #1a1d24;
-  --text-secondary: #58606d;
-  --text-muted: #8b93a0;
-  --border-soft: rgba(15, 23, 42, 0.065);
-  --border-line: #eceef2;
-  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 8px 22px rgba(15, 23, 42, 0.08);
+  --text-primary: #171a21;
+  --text-secondary: #525b6a;
+  --text-muted: #8892a2;
+  --border-soft: rgba(15, 23, 42, 0.068);
+  --border-line: #eceff3;
+  --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.045);
+  --shadow-card-hover: 0 10px 26px rgba(15, 23, 42, 0.085);
   --card-radius: 14px;
 
-  /* 底部 Tab 栏高度（含全面屏安全区），浮在它上面的元素共用这个变量定位。 */
+  /* 底部 Tab 栏高度（含全面屏安全区） */
   --tabbar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
 
   /* Element Plus */
@@ -45,6 +47,7 @@ html {
   font-size: 16px;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -52,20 +55,35 @@ body {
   background: var(--brand-bg);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 14.5px;
+  line-height: 1.6;
+  letter-spacing: 0.005em;
   overflow-x: clip;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4 {
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.32;
+  color: var(--text-primary);
+}
+
+h1 { font-size: 1.45rem; }
+h2 { font-size: 1.24rem; }
+h3 { font-size: 1.04rem; }
+h4 { font-size: 0.94rem; }
+
+code, pre, .mono {
+  font-family: var(--font-mono);
 }
 
 button, input, select, textarea {
   font-family: inherit;
+  letter-spacing: inherit;
 }
 
 button:focus-visible, a:focus-visible {
@@ -75,7 +93,8 @@ button:focus-visible, a:focus-visible {
 
 .num, .tabular {
   font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
 }
 
 /* 统一 Element Plus 控件圆角与观感 */
@@ -100,7 +119,7 @@ button:focus-visible, a:focus-visible {
   opacity: 0.94;
 }
 
-/* 屏幕阅读器保留（用于同步隐藏 select 等无障碍元素） */
+/* 屏幕阅读器保留 */
 .sr-only {
   position: absolute;
   width: 1px;

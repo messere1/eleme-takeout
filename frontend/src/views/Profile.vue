@@ -115,9 +115,16 @@ onMounted(load)
       :disabled="saving"
       @click="save"
     >
-      {{ saving ? '保存中…' : '保存' }}
+      {{ saving ? '保存中…' : '保存修改' }}
     </el-button>
-    <button class="delete-account" data-testid="profile-delete" @click="removeAccount">注销账号</button>
+
+    <div class="danger-zone">
+      <div class="danger-copy">
+        <strong>账号安全与注销</strong>
+        <p>注销后将清空账号资料，如有剩余钱包赠金需二次核对确认。</p>
+      </div>
+      <button class="delete-account" data-testid="profile-delete" @click="removeAccount">注销账号</button>
+    </div>
   </section>
 </template>
 
@@ -152,10 +159,40 @@ onMounted(load)
   color: #999;
   font-size: 0.85rem;
 }
-.v2-links {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.6rem;
+.danger-zone {
+  margin-top: 0.5rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: 12px;
+  background: #fff7f6;
+  border: 1px solid #ffdcd6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.danger-copy strong {
+  display: block;
+  font-size: 0.88rem;
+  color: #a82414;
+}
+.danger-copy p {
+  margin: 0.18rem 0 0;
+  font-size: 0.78rem;
+  color: #8c4b44;
+}
+.delete-account {
+  border: 1px solid #f5b7ae;
+  background: #ffffff;
+  color: #cf1322;
+  border-radius: 999px;
+  padding: 0.42rem 0.95rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delete-account:hover {
+  background: #fff0ee;
 }
 .v2-link {
   display: flex;

@@ -29,9 +29,9 @@ function logout() {
 
 <style scoped>
 .shell {
-  max-width: 56rem;
+  max-width: 68rem;
   margin: 0 auto;
-  padding: 1rem 1rem calc(4.9rem);
+  padding: 1.1rem 1rem calc(4.9rem);
   min-height: calc(100vh - 6rem);
 }
 .shell.storefront { max-width: 76rem; }

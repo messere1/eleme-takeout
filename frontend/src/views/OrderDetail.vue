@@ -119,10 +119,46 @@ async function submitRefund() {
 
     <template v-if="detail">
       <header class="detail-head">
-        <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
-        <p v-if="detail.orderType === 'POINTS_REDEMPTION'">积分兑换 · 已用 {{ redeemedPoints }} 积分。合计含配送费 ¥{{ formatMoney(deliveryFee) }}。退款按比例退回有效积分和配送费本金。</p>
-        <span data-testid="order-status" class="order-status">{{ detail.status }}</span>
+        <div>
+          <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
+          <p class="order-time">{{ formatDateTime(detail.createdAt) }}</p>
+        </div>
+        <span data-testid="order-status" class="order-status" :class="`st-${(detail.status || '').toLowerCase()}`">{{ detail.status }}</span>
       </header>
+
+      <ol v-if="detail.status !== 'CANCELLED'" class="order-stepper" aria-label="订单进度">
+        <li
+          v-for="(step, idx) in [
+            { key: 'CREATED', label: '已下单' },
+            { key: 'PAID', label: '已支付' },
+            { key: 'ACCEPTED', label: '商家接单' },
+            { key: 'DELIVERING', label: '骑手配送' },
+            { key: 'DELIVERED', label: '已送达' },
+            { key: 'COMPLETED', label: '已完成' },
+          ]"
+          :key="step.key"
+          class="step-node"
+          :class="{
+            done: idx <= (
+              detail.status === 'COMPLETED' ? 5 :
+              detail.status === 'DELIVERED' ? 4 :
+              detail.status === 'DELIVERING' ? 3 :
+              detail.status === 'ACCEPTED' ? 2 :
+              detail.paymentStatus === 'PAID' ? 1 : 0
+            ),
+          }"
+        >
+          <span class="step-dot"></span>
+          <span class="step-label">{{ step.label }}</span>
+        </li>
+      </ol>
+      <p v-else class="cancelled-banner">该订单已取消，如需重新下单可返回店铺选购。</p>
+
+      <div v-if="detail.orderType === 'POINTS_REDEMPTION'" class="redemption-banner">
+        <strong>积分兑换订单</strong>
+        <span>已用 {{ redeemedPoints }} 积分 · 合计含配送费 ¥{{ formatMoney(deliveryFee) }} · 退款按比例退回有效积分与配送费本金</span>
+      </div>
+
       <RouterLink
         v-if="canPay"
         :to="`/orders/${detail.id}/pay`"
@@ -133,7 +169,6 @@ async function submitRefund() {
         data-testid="order-paid-tip"
         class="pay-done-tip"
       >已支付，等待商家接单</p>
-      <p class="order-time">{{ formatDateTime(detail.createdAt) }}</p>
 
       <div class="order-actions">
         <button
@@ -166,6 +201,10 @@ async function submitRefund() {
       <div class="shop-banner">
         <img v-if="detail.shopImage" :src="detail.shopImage" class="shop-thumb" alt="商家图" />
         <div v-else class="shop-thumb">🏪</div>
+        <div class="shop-banner-info">
+          <strong>{{ detail.shopName || `店铺 #${detail.shopId || ''}` }}</strong>
+          <RouterLink v-if="detail.shopId" :to="`/shops/${detail.shopId}`" class="shop-visit-link">进店逛逛 ›</RouterLink>
+        </div>
       </div>
 
       <div v-if="detail.shopPhone || detail.userPhoneMasked || detail.userAddress" class="contact-panel">
@@ -197,7 +236,9 @@ async function submitRefund() {
         合计
         <strong data-testid="order-total" class="order-total">¥{{ formatMoney(detail.totalAmount) }}</strong>
       </footer>
-      <p v-if="detail.paymentStatus === 'PAID' && detail.settlementMode === 'WALLET'">确认收货后 48 小时内可申请退款，已提交的申请可在截止后继续审核。</p>
+      <p v-if="detail.paymentStatus === 'PAID' && detail.settlementMode === 'WALLET'" class="refund-policy-tip">
+        确认收货后 48 小时内可申请退款，已提交的申请可在截止后继续审核。
+      </p>
       <RefundForm
         v-if="detail.paymentStatus === 'PAID'"
         v-model:amount="refundAmount"
@@ -215,6 +256,97 @@ async function submitRefund() {
 </template>
 
 <style scoped>
+.order-stepper {
+  list-style: none;
+  margin: 0.25rem 0 0.4rem;
+  padding: 0.85rem 0.75rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-line);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.step-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  position: relative;
+  text-align: center;
+}
+.step-dot {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: #d5dce6;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #d5dce6;
+}
+.step-node.done .step-dot {
+  background: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(255, 85, 0, 0.16);
+}
+.step-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.step-node.done .step-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.cancelled-banner {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: #f5f6f8;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+.redemption-banner {
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  background: #fff8f2;
+  border: 1px solid #ffe0c7;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  color: #8c3d0c;
+}
+.shop-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.shop-banner-info strong {
+  font-size: 0.96rem;
+  color: var(--text-primary);
+}
+.shop-visit-link {
+  font-size: 0.8rem;
+  color: var(--brand-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+.refund-policy-tip {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: #fff9f4;
+  border: 1px solid #ffe3ce;
+  color: #9e4710;
+  font-size: 0.82rem;
+}
+.order-status.st-completed {
+  background: #edf9f0;
+  color: #1f7a3e;
+}
+.order-status.st-cancelled {
+  background: #f2f4f7;
+  color: #6b7280;
+}
 .order-detail {
   max-width: 42rem;
   margin: 0 auto;
