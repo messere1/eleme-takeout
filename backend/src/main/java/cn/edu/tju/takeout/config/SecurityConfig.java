@@ -5,6 +5,7 @@ import cn.edu.tju.takeout.auth.JwtAuthenticationFilter;
 import cn.edu.tju.takeout.auth.SecurityErrorWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,8 +25,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtService jwtService() {
-        return new JwtService("replace-this-development-secret-before-production", Duration.ofHours(2));
+    JwtService jwtService(@Value("${takeout.jwt-secret:replace-this-development-secret-before-production}") String secret) {
+        return new JwtService(secret, Duration.ofHours(2));
     }
 
     @Bean
