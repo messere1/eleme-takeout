@@ -74,6 +74,8 @@ const homePath = computed(() => ({
       <div class="brand-actions">
         <RouterLink v-if="isStorefront && logged" to="/coupons" class="quick-pill">红包卡券</RouterLink>
         <RouterLink v-if="isStorefront && logged" to="/wallet" class="quick-pill">钱包</RouterLink>
+        <RouterLink v-if="role === 'MERCHANT'" to="/merchant/wallet" class="quick-pill">钱包</RouterLink>
+        <RouterLink v-if="role === 'ADMIN'" to="/admin/wallet" class="quick-pill">钱包</RouterLink>
         <button v-if="logged" class="nav-link logout" @click="emit('logout')">退出登录</button>
         <RouterLink v-else to="/login" class="nav-link logout">登录 / 注册</RouterLink>
       </div>

@@ -1,0 +1,20 @@
+{
+  "properties": [
+    {
+      "name": "takeout.wallet.channel",
+      "type": "java.lang.String",
+      "defaultValue": "SUCCESS",
+      "description": "Result returned by the simulated wallet withdrawal channel."
+    }
+  ],
+  "hints": [
+    {
+      "name": "takeout.wallet.channel",
+      "values": [
+        { "value": "SUCCESS" },
+        { "value": "FAILED" },
+        { "value": "PENDING" }
+      ]
+    }
+  ]
+}

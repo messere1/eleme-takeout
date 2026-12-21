@@ -22,7 +22,6 @@ import Points from '@/views/Points.vue'
 import Checkout from '@/views/Checkout.vue'
 import Refunds from '@/views/Refunds.vue'
 import MerchantRefunds from '@/views/MerchantRefunds.vue'
-import AdminWallet from '@/views/AdminWallet.vue'
 import AdminPoints from '@/views/AdminPoints.vue'
 import AdminRefunds from '@/views/AdminRefunds.vue'
 import AdminMonitor from '@/views/AdminMonitor.vue'
@@ -32,6 +31,9 @@ import MerchantReviews from '@/views/MerchantReviews.vue'
 import Messages from '@/views/Messages.vue'
 import ChatRoom from '@/views/ChatRoom.vue'
 import { resolveNavigation } from './guard'
+
+const mockWallet = import.meta.env.DEV && import.meta.env.VITE_USE_V2_MOCK === 'true'
+const AdminWallet = mockWallet ? () => import('@/views/AdminWallet.vue') : () => import('@/views/WalletAdmin.vue')
 
 const routes = [
   { path: '/', name: 'home', component: Home },
@@ -55,11 +57,12 @@ const routes = [
   { path: '/merchant/messages', name: 'merchant-messages', component: Messages },
   { path: '/merchant/messages/:id', name: 'merchant-chat', component: ChatRoom },
   { path: '/merchant/refunds', name: 'merchant-refunds', component: MerchantRefunds },
+  { path: '/merchant/wallet', name: 'merchant-wallet', component: Wallet },
   { path: '/merchant/profile', name: 'merchant-profile', component: MerchantProfile },
   { path: '/search', name: 'search', component: Search },
   { path: '/orders/:id/pay', name: 'pay', component: Pay },
   { path: '/orders/:id/checkout', name: 'checkout', component: Checkout },
-  { path: '/wallet', name: 'wallet', component: Wallet },
+  { path: '/wallet', name: 'wallet', component: mockWallet ? () => import('@/views/MockWallet.vue') : Wallet },
   { path: '/points', name: 'points', component: Points },
   { path: '/refunds', name: 'refunds', component: Refunds },
   { path: '/admin', name: 'admin', component: Admin },

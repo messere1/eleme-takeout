@@ -27,10 +27,6 @@ const conflicts = [
   ['W05-NET-ZERO', 'W05', 409, 'BUSINESS_CONFLICT'],
   ['W05-UNAVAILABLE', 'W05', 503, 'SERVICE_UNAVAILABLE'],
   ['W06-FOREIGN', 'W06', 403, 'FORBIDDEN'],
-  ['W07-SELF', 'W07', 400, 'VALIDATION_ERROR'],
-  ['W07-RESTRICTED-FROM', 'W07', 409, 'WALLET_RESTRICTED'],
-  ['W07-RESTRICTED-TO', 'W07', 409, 'WALLET_RESTRICTED'],
-  ['W07-INSUFFICIENT', 'W07', 409, 'INSUFFICIENT_FUNDS'],
   ['W08-NO-WALLET', 'W08', 404, 'RESOURCE_NOT_FOUND'],
   ['W08-NO-DEBT', 'W08', 409, 'BUSINESS_CONFLICT'],
   ['W08-OVERPAY', 'W08', 409, 'BUSINESS_CONFLICT'],
@@ -80,7 +76,7 @@ const conflicts = [
   ['O10-NO-FUNDS', 'O10', 409, 'INSUFFICIENT_FUNDS'],
   ['O10-LEDGER-MISMATCH', 'O10', 500, 'INTERNAL_ERROR'],
   ['P05-OVERFLOW', 'P05', 400, 'VALIDATION_ERROR'],
-  ['P05-DISABLED', 'P05', 409, 'BUSINESS_CONFLICT'],
+  ['P05-DISABLED', 'P05', 404, 'RESOURCE_NOT_FOUND'],
   ['P05-STOCK', 'P05', 409, 'BUSINESS_CONFLICT'],
   ['P05-INSUFFICIENT', 'P05', 409, 'INSUFFICIENT_POINTS'],
   ['P09-STALE', 'P09', 409, 'VERSION_CONFLICT'],
@@ -100,51 +96,69 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     return success(route, await request(route, options), options)
   }
 
-  test('W-FLOW 转账双方余额、流水、同键重放与拒绝回滚', async () => {
-    const body = { amount: '10.00', channel: 'SIMULATED' }
-    const recharge = await send('W04', { body })
-    assert.equal(recharge.status, 'SUCCEEDED')
-    assert.equal(recharge.amount, '10.00')
-    const customerBefore = await send('W01')
-    const merchantBefore = await send('W01', { role: 'MERCHANT' })
-    const transfer = { recipientWalletId: merchantBefore.walletId, amount: '1.00' }
-    const options = { body: transfer, key: randomUUID() }
-    const transaction = await send('W07', options)
-    assert.equal(transaction.type, 'TRANSFER')
-    assert.equal(transaction.fromWalletId, customerBefore.walletId)
-    assert.equal(transaction.toWalletId, merchantBefore.walletId)
-    assert.equal(transaction.amount, '1.00')
-    assert.deepEqual(await send('W07', options), transaction)
-    failure(await request(byId('W07'), { ...options, body: { ...transfer, amount: '2.00' } }), 409, 'IDEMPOTENCY_CONFLICT')
-    const customerAfter = await send('W01')
-    const merchantAfter = await send('W01', { role: 'MERCHANT' })
-    assert.equal(cents(customerBefore.availableAmount) - cents(customerAfter.availableAmount), 100n)
-    assert.equal(cents(merchantAfter.availableAmount) - cents(merchantBefore.availableAmount), 100n)
-    for (const role of ['CUSTOMER', 'MERCHANT']) {
-      const opts = { role, ids: { transactionId: transaction.id } }
-      const stored = await send('W03', opts)
-      assert.equal(stored.id, transaction.id)
-      assert.equal(stored.amount, '1.00')
-      const history = await send('W02', { role, query: { type: 'TRANSFER' } })
-      assert.equal(history.items.filter(row => row.id === transaction.id).length, 1)
+  test('W-FLOW 顾客与商家均不能按钱包号转账', async () => {
+    const customer = await send('W01')
+    const merchant = await send('W01', { role: 'MERCHANT' })
+    for (const [role, target] of [['CUSTOMER', merchant], ['MERCHANT', customer]]) {
+      const result = await request({ method: 'POST', path: '/wallets/me/transfers', key: true }, {
+        role, body: { recipientWalletId: target.walletId, amount: '1.00' },
+      })
+      assert.equal(result.status, 404)
     }
   })
 
+  test('W-FLOW 管理员发布规则、限制钱包、调整授信和提现到账', async () => {
+    const wallet = await send('W01')
+    const ids = { walletId: wallet.walletId }
+    const policy = await send('W11', { ids, body: { ...byId('W11').body, expectedVersion: wallet.version } })
+    const restrict = { ids, body: { status: 'RESTRICTED', reason: '测试', expectedVersion: policy.version } }
+    const restricted = await send('W12', restrict)
+    failure(await request(byId('W12'), restrict), 409, 'VERSION_CONFLICT')
+    failure(await request(byId('W04')), 409, 'WALLET_RESTRICTED')
+    await send('W12', { ids, body: { status: 'ACTIVE', reason: '恢复', expectedVersion: restricted.version } })
+    const rule = { ...byId('W10').body, effectiveFrom: new Date(Date.now() - 1000).toISOString(), withdrawFeeBps: 100 }
+    const published = await send('W10', { body: rule })
+    failure(await request(byId('W10'), { body: rule }), 409, 'BUSINESS_CONFLICT')
+    const deposit = await send('W04', { body: { amount: '1000.00', channel: 'SIMULATED' } })
+    assert.equal(deposit.ruleVersion, published.version)
+    assert.equal(deposit.bonusAmount, '100.00')
+    const result = await send('W05', { body: { amount: '10.00', channel: 'SIMULATED' } })
+    assert.equal(result.status, 'PENDING')
+    assert.equal(result.feeAmount, '0.10')
+    const query = { ids: { withdrawalId: result.id } }
+    failure(await request(byId('W06'), { ...query, role: 'MERCHANT' }), 403, 'FORBIDDEN')
+    let final = result
+    for (let i = 0; i < 40 && final.status === 'PENDING'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      final = await send('W06', query)
+    }
+    assert.equal(final.status, 'SUCCEEDED')
+    assert.equal((await send('W01')).frozenAmount, wallet.frozenAmount)
+  })
+
   test('P-FLOW 商城管理、零积分查询与兑换失败不扣库存', async () => {
-    const body = { name: 'TDD ' + randomUUID(), pointsPrice: 2147483647, stock: 1, enabled: true }
-    const created = await send('P10', { body })
+    const shop = envelope(await v1('GET', '/merchant/shop', 'MERCHANT'), 200, 0)
+    const write = async (method, path, role, body) => envelope(await v1(method, path, role, body), 200, 0)
+    await write('PATCH', '/shops/' + shop.id + '/status', 'MERCHANT', { status: 'OPEN' })
+    await write('PATCH', '/shops/' + shop.id + '/business-hours', 'MERCHANT',
+      { openingTime: '00:00:00', closingTime: '23:59:59.999999' })
+    const category = await write('POST', '/shops/' + shop.id + '/categories', 'MERCHANT',
+      { name: 'TDD-' + randomUUID().slice(0, 8), sort: 801 })
+    const product = await write('POST', '/shops/' + shop.id + '/products', 'MERCHANT',
+      { name: 'TDD-结算商品', categoryId: category.id, price: 18.50, stock: 2 })
+    await write('PATCH', '/products/' + product.id + '/status', 'MERCHANT', { status: 'ON_SALE' })
+    const ids = { id: product.id }
+    const initial = await send('P15', { ids })
+    const listed = await send('P11', { ids, body: { enabled: true, pointsPrice: 1850, expectedVersion: initial.version } })
+    failure(await v1('PATCH', '/products/' + product.id + '/price', 'MERCHANT', { price: 10 }), 409, 'MALL_PRICE_REQUIRED')
     const before = await send('P01')
-    assert.ok(before.availablePoints < body.pointsPrice, '此场景要求积分低于商品兑换价')
-    failure(await request(byId('P05'), { body: { itemId: created.itemId, quantity: 1 } }), 409, 'INSUFFICIENT_POINTS')
+    const body = { ...byId('P05').body, itemId: product.id, pointsPrice: 1850, deliveryFeeCents: listed.deliveryFeeCents }
+    failure(await request(byId('P05'), { body }), 409, 'INSUFFICIENT_POINTS')
     assert.deepEqual(await send('P01'), before)
-    const disabled = await send('P11', {
-      ids: { itemId: created.itemId },
-      body: { ...body, enabled: false, expectedVersion: created.version },
-    })
-    assert.equal(disabled.stock, 1)
+    const disabled = await send('P11', { ids, body: { enabled: false, expectedVersion: listed.version } })
+    assert.equal(disabled.stock, 2)
     assert.equal(disabled.enabled, false)
-    failure(await request(byId('P05'), { body: { itemId: created.itemId, quantity: 1 } }), 409, 'BUSINESS_CONFLICT')
-    assert.equal((await send('P06')).items.some(row => row.itemId === created.itemId), false)
+    failure(await request(byId('P05'), { body }), 404, 'RESOURCE_NOT_FOUND')
   })
 
   test('O-FLOW 钱包下单、冻结、配送、确认解冻和全额退款', async () => {
@@ -170,7 +184,17 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     assert.equal(quote.payableAmount, '18.50')
     const merchant = { role: 'MERCHANT' }
     const before = await send('W01', merchant)
-    const payment = await send('O02', { ids, body: { quoteId: quote.quoteId, method: 'WALLET' } })
+    const options = { ids, key: randomUUID(), body: { quoteId: quote.quoteId, method: 'WALLET' } }
+    const payment = await send('O02', options)
+    assert.deepEqual(await send('O02', options), payment)
+    const buyer = await send('W01')
+    for (const role of ['CUSTOMER', 'MERCHANT']) {
+      const entry = await send('W03', { role, ids: { transactionId: payment.walletTransactionId } })
+      assert.equal(entry.type, 'ORDER_PAYMENT')
+      assert.equal(entry.fromWalletId, buyer.walletId)
+      assert.equal(entry.toWalletId, before.walletId)
+      assert.equal(entry.amount, payment.paidAmount)
+    }
     assert.equal(payment.paymentStatus, 'PAID')
     assert.equal(payment.orderStatus, 'CREATED')
     assert.equal(payment.paidAmount, '18.50')
@@ -254,7 +278,6 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     ['O02-RACE-PAY', 'O02', 'BUSINESS_CONFLICT'],
     ['O10-RACE-APPROVE', 'O10', 'BUSINESS_CONFLICT'],
     ['P05-RACE-STOCK', 'P05', 'BUSINESS_CONFLICT'],
-    ['W07-RACE-BALANCE', 'W07', 'INSUFFICIENT_FUNDS'],
   ]
   for (const [name, id, code] of races) {
     const setup = fixture.races?.[name]
@@ -307,7 +330,7 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
   for (const [name, method, path, role] of compat) {
     const setup = fixture.compat?.[name]
     test(name, { skip: !setup && '需要 V2 钱包订单或钱包账户夹具' }, async () => {
-      const bound = path.replace(/\{(\w+)\}/g, (_, id) => {
+      const bound = path.replace(/\{(\w+)}/g, (_, id) => {
         assert.ok(setup.ids?.[id], '缺少路径参数 ' + id)
         return encodeURIComponent(setup.ids[id])
       })
@@ -325,7 +348,6 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     ['W-WITHDRAW-SPENT-BONUS', ['W05'], ['W01', 'W02', 'W06']],
     ['W-WITHDRAW-ROUNDING-TAIL', ['W05'], ['W01', 'W02', 'W06']],
     ['W-WITHDRAW-FAILED-REVERSAL', [], ['W01', 'W02', 'W06']],
-    ['W-TRANSFER-BOTH-SIDES', ['W07'], ['W01', 'W02']],
     ['W-REPAY-INTEREST-FIRST', ['W08'], ['W01', 'W02']],
     ['W-GRACE-NO-INTEREST', [], ['W01', 'W02']],
     ['W-OVERDUE-INTEREST-ONCE', [], ['W01', 'W02']],
@@ -336,7 +358,8 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     ['O-REFUND-AFTER-RELEASE', ['O10'], ['W01', 'O08']],
     ['O-REFUND-POINTS-RETURN', ['O10'], ['P01', 'P02', 'O08']],
     ['O-REFUND-EXPIRED-POINTS', ['O10'], ['P01', 'P02', 'O08']],
-    ['O-REFUND-REWARD-OFFSET', ['O10'], ['P01', 'P02']],
+    ['O-REFUND-REWARD-RECOVERY', ['O10'], ['P01', 'P02', 'O08']],
+    ['O-REFUND-LINKED-CREDIT', ['O10'], ['P01', 'O08']],
     ['O-REFUND-REJECT-NO-MOVEMENT', ['O09'], ['W01', 'O08']],
     ['P-EARN-ORDER', [], ['P01', 'P02', 'P03']],
     ['P-EARN-REVIEW', [], ['P01', 'P02', 'P03']],

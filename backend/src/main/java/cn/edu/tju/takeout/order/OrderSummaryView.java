@@ -17,11 +17,16 @@ import java.time.LocalDateTime;
 public record OrderSummaryView(
         Long id, String orderNo, Long shopId, BigDecimal totalAmount,
         String status, String paymentStatus, LocalDateTime paymentDeadline,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt, String settlementMode, String refundStatus) {
+    @com.fasterxml.jackson.annotation.JsonProperty("orderType")
+    public String getOrderType() {
+        return orderNo != null && orderNo.startsWith("PX") ? "POINTS_REDEMPTION" : "NORMAL";
+    }
+
     public static OrderSummaryView from(Order order) {
         return new OrderSummaryView(
                 order.getId(), order.getOrderNo(), order.getShopId(), order.getTotalAmount(),
                 order.getStatus(), order.getPaymentStatus(), order.getPaymentDeadline(),
-                order.getCreatedAt());
+                order.getCreatedAt(), order.getSettlementMode(), order.getRefundStatus());
     }
 }

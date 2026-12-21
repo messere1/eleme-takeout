@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cn.edu.tju.takeout.cart.CartController;
 import cn.edu.tju.takeout.order.OrderController;
 import cn.edu.tju.takeout.product.ProductController;
+import cn.edu.tju.takeout.product.ProductPricingStockController;
 import cn.edu.tju.takeout.shop.ShopController;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
@@ -33,7 +34,7 @@ class SrsV12ApiMappingContractTest {
 
     @Test
     void exposesDedicatedPriceUpdateEndpoint() {
-        assertMapping(ProductController.class, RequestMethod.PATCH,
+        assertMapping(ProductPricingStockController.class, RequestMethod.PATCH,
                 "/api/v1/products/{productId}/price");
     }
 

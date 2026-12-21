@@ -128,7 +128,7 @@ function success(route, response, options = {}) {
 }
 
 test('TDD-DOC 契约目录逐条对应接口文档', async () => {
-  const doc = await readFile(new URL('../../docs/api/api-v2.0.md', import.meta.url), 'utf8')
+  const doc = await readFile(new URL('../../docs/v2.0/api-v2.0.md', import.meta.url), 'utf8')
   const rows = [...doc.matchAll(/^\| (?:\*\*K\*\* )?`((?:GET|POST|PATCH) \/[^`]+)` \|[^\n]*$/gm)]
   const catalogue = [...new Set(rows.map(row => row[1]).filter(path => !path.endsWith('/apistat')))]
   assert.deepEqual(routes.map(route => route.method + ' ' + route.path).sort(), catalogue.sort())

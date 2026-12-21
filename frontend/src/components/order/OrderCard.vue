@@ -41,7 +41,7 @@ const itemSummary = computed(() => {
     @click="emit('open', order)"
   >
     <div class="order-head">
-      <span class="order-no">{{ order.orderNo }}</span>
+      <span class="order-no">{{ order.orderType === 'POINTS_REDEMPTION' ? '积分兑换 · ' : '' }}{{ order.orderNo }}</span>
       <span class="order-time">{{ formatDateTime(order.createdAt) }}</span>
     </div>
 

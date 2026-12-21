@@ -5,6 +5,7 @@ import cn.edu.tju.takeout.auth.JwtAuthenticationFilter;
 import cn.edu.tju.takeout.auth.SecurityErrorWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,6 +13,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -23,8 +25,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtService jwtService() {
-        return new JwtService("replace-this-development-secret-before-production", Duration.ofHours(2));
+    JwtService jwtService(@Value("${takeout.jwt-secret:replace-this-development-secret-before-production}") String secret) {
+        return new JwtService(secret, Duration.ofHours(2));
     }
 
     @Bean
@@ -32,7 +34,7 @@ public class SecurityConfig {
             HttpSecurity http, JwtAuthenticationFilter jwtFilter, ObjectMapper objectMapper)
             throws Exception {
         return http
-                .csrf(csrf -> csrf.disable())
+                .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors
@@ -89,6 +91,15 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/merchant/**")
                         .hasRole("MERCHANT")
                         .requestMatchers("/api/v1/images/**").hasAnyRole("CUSTOMER", "MERCHANT", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v2/shops/*/reviews").permitAll()
+                        .requestMatchers("/api/v2/orders/*/review").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v2/points/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v2/admin/point-rules/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v2/wallets/**").hasAnyRole("CUSTOMER","MERCHANT")
+                        .requestMatchers("/api/v2/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v2/merchant/**").hasRole("MERCHANT")
+                        .requestMatchers("/api/v2/orders/**","/api/v2/refunds").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v2/refunds/*").hasAnyRole("CUSTOMER","MERCHANT","ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

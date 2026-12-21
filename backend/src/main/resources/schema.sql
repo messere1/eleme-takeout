@@ -160,3 +160,316 @@ CREATE TABLE IF NOT EXISTS user_search_history (
 
 CREATE INDEX IF NOT EXISTS idx_user_search_history_user
     ON user_search_history(user_id, created_at DESC);
+
+CREATE SEQUENCE IF NOT EXISTS point_ids START WITH 100;
+
+CREATE TABLE IF NOT EXISTS point_rules (
+    rule_id BIGINT NOT NULL, version INT NOT NULL,
+    kind VARCHAR(12) NOT NULL, channel VARCHAR(32) NOT NULL,
+    enabled BOOLEAN NOT NULL, priority INT NOT NULL,
+    effective_from TIMESTAMP WITH TIME ZONE NOT NULL,
+    effective_to TIMESTAMP WITH TIME ZONE NOT NULL,
+    recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    fixed_points INT, points_per_yuan INT NOT NULL, valid_days INT, max_discount_bps INT,
+    creator BIGINT, request_key VARCHAR(128),
+    PRIMARY KEY(rule_id, version), UNIQUE(creator, request_key),
+    CHECK(effective_from < effective_to)
+);
+
+INSERT INTO point_rules(rule_id,version,kind,channel,enabled,priority,effective_from,effective_to,
+    recorded_at,fixed_points,points_per_yuan,valid_days,max_discount_bps)
+SELECT 1,1,'EARN','ORDER_COMPLETED',TRUE,0,'2000-01-01 00:00:00+00','2100-01-01 00:00:00+00',
+    '2000-01-01 00:00:00+00',0,1,365,NULL WHERE NOT EXISTS (SELECT 1 FROM point_rules WHERE rule_id=1);
+INSERT INTO point_rules(rule_id,version,kind,channel,enabled,priority,effective_from,effective_to,
+    recorded_at,fixed_points,points_per_yuan,valid_days,max_discount_bps)
+SELECT 2,1,'REDEEM','ORDER_CHECKOUT',TRUE,0,'2000-01-01 00:00:00+00','2100-01-01 00:00:00+00',
+    '2000-01-01 00:00:00+00',NULL,100,NULL,2000 WHERE NOT EXISTS (SELECT 1 FROM point_rules WHERE rule_id=2);
+
+CREATE TABLE IF NOT EXISTS point_accounts (
+    user_id BIGINT PRIMARY KEY REFERENCES users(id),
+    pending_offset_points BIGINT NOT NULL DEFAULT 0 CHECK(pending_offset_points >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS point_entries (
+    id BIGINT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES point_accounts(user_id),
+    type VARCHAR(12) NOT NULL, delta BIGINT NOT NULL, balance_after BIGINT NOT NULL,
+    business_id VARCHAR(128) NOT NULL, rule_id BIGINT, rule_version INT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    UNIQUE(user_id,type,business_id),
+    FOREIGN KEY(rule_id,rule_version) REFERENCES point_rules(rule_id,version)
+);
+CREATE INDEX IF NOT EXISTS point_history ON point_entries(user_id,created_at,id);
+
+CREATE TABLE IF NOT EXISTS point_lots (
+    id BIGINT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES point_accounts(user_id),
+    source_entry_id BIGINT NOT NULL UNIQUE REFERENCES point_entries(id),
+    granted_points BIGINT NOT NULL, remaining_points BIGINT NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    CHECK(remaining_points BETWEEN 0 AND granted_points)
+);
+CREATE INDEX IF NOT EXISTS point_expiry ON point_lots(user_id,expires_at,id);
+
+CREATE TABLE IF NOT EXISTS point_allocations (
+    spend_entry_id BIGINT NOT NULL REFERENCES point_entries(id),
+    lot_id BIGINT NOT NULL REFERENCES point_lots(id),
+    used_points BIGINT NOT NULL CHECK(used_points > 0),
+    returned_points BIGINT NOT NULL DEFAULT 0 CHECK(returned_points BETWEEN 0 AND used_points),
+    PRIMARY KEY(spend_entry_id,lot_id)
+);
+
+-- 抵扣金额为支付时快照。历史未知金额保持 NULL，不能套用当前规则。
+ALTER TABLE point_allocations ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(18,2);
+ALTER TABLE point_allocations ADD COLUMN IF NOT EXISTS recovered_points BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE point_allocations ADD COLUMN IF NOT EXISTS recovered_amount DECIMAL(18,2) NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS point_reward_events (
+    order_id BIGINT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id),
+    paid DECIMAL(18,2) NOT NULL CHECK(paid > 0), occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    state VARCHAR(12) NOT NULL DEFAULT 'PENDING', attempts INT NOT NULL DEFAULT 0,
+    next_attempt TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS point_event_due ON point_reward_events(state,next_attempt);
+
+CREATE TABLE IF NOT EXISTS point_refunds (
+    refund_id BIGINT PRIMARY KEY, order_id BIGINT NOT NULL, user_id BIGINT NOT NULL REFERENCES users(id),
+    paid DECIMAL(18,2) NOT NULL, amount DECIMAL(18,2) NOT NULL CHECK(amount > 0 AND amount <= paid),
+    returned BIGINT NOT NULL, revoked BIGINT NOT NULL,
+    recovered DECIMAL(18,2) NOT NULL, credit DECIMAL(18,2) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS point_refund_order ON point_refunds(order_id);
+
+CREATE TABLE IF NOT EXISTS order_reviews (
+    id BIGINT PRIMARY KEY,
+    order_id BIGINT NOT NULL UNIQUE REFERENCES orders(id),
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    shop_id BIGINT NOT NULL REFERENCES shops(id),
+    rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    content VARCHAR(500) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    reward_state VARCHAR(12) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_shop_time ON order_reviews(shop_id,created_at,id);
+CREATE INDEX IF NOT EXISTS review_reward_due ON order_reviews(reward_state,next_attempt);
+
+INSERT INTO point_rules(rule_id,version,kind,channel,enabled,priority,effective_from,effective_to,
+    recorded_at,fixed_points,points_per_yuan,valid_days,max_discount_bps)
+SELECT 3,1,'EARN','REVIEW_PUBLISHED',TRUE,0,'2000-01-01 00:00:00+00','2100-01-01 00:00:00+00',
+    '2000-01-01 00:00:00+00',5,0,365,NULL WHERE NOT EXISTS (SELECT 1 FROM point_rules WHERE rule_id=3);
+
+-- Wallet amounts are integer CNY cents. V1 orders always retain their mode.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS settlement_mode VARCHAR(10) NOT NULL DEFAULT 'LEGACY';
+CREATE TABLE IF NOT EXISTS wallets (
+ id VARCHAR(64) PRIMARY KEY, owner_type VARCHAR(12) NOT NULL, owner_id BIGINT NOT NULL,
+ status VARCHAR(12) NOT NULL DEFAULT 'ACTIVE', version BIGINT NOT NULL DEFAULT 1,
+ principal BIGINT NOT NULL DEFAULT 0,
+ CONSTRAINT wallets_principal_by_role CHECK(owner_type='MERCHANT' OR principal>=0),
+ bonus BIGINT NOT NULL DEFAULT 0 CHECK(bonus>=0),
+ frozen BIGINT NOT NULL DEFAULT 0 CHECK(frozen>=0),
+ vip BOOLEAN NOT NULL DEFAULT FALSE, credit_limit BIGINT NOT NULL DEFAULT 0,
+ used_credit BIGINT NOT NULL DEFAULT 0 CHECK(used_credit>=0 AND used_credit<=credit_limit),
+ grace_days INT NOT NULL DEFAULT 30, daily_bps INT NOT NULL DEFAULT 0,
+ UNIQUE(owner_type,owner_id)
+);
+INSERT INTO wallets(id,owner_type,owner_id)
+SELECT CONCAT('C-',u.id),'CUSTOMER',u.id FROM users u WHERE u.deleted_at IS NULL AND NOT EXISTS
+ (SELECT 1 FROM wallets w WHERE w.owner_type='CUSTOMER' AND w.owner_id=u.id);
+INSERT INTO wallets(id,owner_type,owner_id)
+SELECT CONCAT('M-',m.id),'MERCHANT',m.id FROM merchants m WHERE m.phone NOT LIKE 'DELETED-%' AND NOT EXISTS
+ (SELECT 1 FROM wallets w WHERE w.owner_type='MERCHANT' AND w.owner_id=m.id);
+CREATE TABLE IF NOT EXISTS wallet_rules (
+ version BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+ threshold_cents BIGINT NOT NULL, bonus_cents BIGINT NOT NULL, fee_bps INT NOT NULL,
+ effective_at TIMESTAMP WITH TIME ZONE NOT NULL UNIQUE, created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO wallet_rules(threshold_cents,bonus_cents,fee_bps,effective_at)
+ SELECT 100000,10000,0,'2000-01-01 00:00:00+00' WHERE NOT EXISTS(SELECT 1 FROM wallet_rules);
+CREATE TABLE IF NOT EXISTS wallet_requests (
+ scope_key VARCHAR(600) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL, result_json TEXT
+);
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+ id VARCHAR(64) PRIMARY KEY, kind VARCHAR(32) NOT NULL, status VARCHAR(16) NOT NULL,
+ amount BIGINT NOT NULL CHECK(amount>=0), sender VARCHAR(64) NOT NULL, recipient VARCHAR(64) NOT NULL,
+ business_id VARCHAR(64) NOT NULL, related_id VARCHAR(64), created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wallet_tx_out ON wallet_transactions(sender,created_at,id);
+CREATE INDEX IF NOT EXISTS wallet_tx_in ON wallet_transactions(recipient,created_at,id);
+CREATE TABLE IF NOT EXISTS wallet_lots (
+ id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, wallet_id VARCHAR(64) NOT NULL REFERENCES wallets(id),
+ source_id VARCHAR(64) NOT NULL, original BIGINT NOT NULL, reward BIGINT NOT NULL,
+ remaining BIGINT NOT NULL CHECK(remaining>=0), reward_left BIGINT NOT NULL CHECK(reward_left>=0),
+ rule_version BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wallet_lot_fifo ON wallet_lots(wallet_id,id);
+CREATE TABLE IF NOT EXISTS wallet_withdrawals (
+ id VARCHAR(64) PRIMARY KEY, wallet_id VARCHAR(64) REFERENCES wallets(id), amount BIGINT NOT NULL,
+ fee BIGINT NOT NULL, deducted BIGINT NOT NULL, net BIGINT NOT NULL, rule_version BIGINT NOT NULL,
+ status VARCHAR(12) NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL, finished_at TIMESTAMP WITH TIME ZONE
+);
+CREATE TABLE IF NOT EXISTS wallet_reservations (
+ withdrawal_id VARCHAR(64) REFERENCES wallet_withdrawals(id), lot_id BIGINT REFERENCES wallet_lots(id),
+ principal BIGINT NOT NULL, bonus BIGINT NOT NULL, PRIMARY KEY(withdrawal_id,lot_id)
+);
+CREATE TABLE IF NOT EXISTS wallet_debts (
+ order_id BIGINT PRIMARY KEY REFERENCES orders(id), wallet_id VARCHAR(64) NOT NULL REFERENCES wallets(id),
+ outstanding BIGINT NOT NULL CHECK(outstanding>=0), interest BIGINT NOT NULL DEFAULT 0 CHECK(interest>=0),
+ rate_bps INT NOT NULL, due_at TIMESTAMP WITH TIME ZONE NOT NULL, charged_through DATE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wallet_debt_idx ON wallet_debts(wallet_id,due_at);
+CREATE TABLE IF NOT EXISTS wallet_quotes (
+ id VARCHAR(64) PRIMARY KEY, order_id BIGINT REFERENCES orders(id), original BIGINT NOT NULL,
+ points BIGINT NOT NULL, discount BIGINT NOT NULL, rule_id BIGINT NOT NULL, rule_version INT NOT NULL,
+ expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wallet_payments (
+ order_id BIGINT PRIMARY KEY REFERENCES orders(id), tx_id VARCHAR(64) UNIQUE NOT NULL,
+ merchant_id BIGINT NOT NULL, paid BIGINT NOT NULL, principal BIGINT NOT NULL, bonus BIGINT NOT NULL,
+ credit BIGINT NOT NULL, refunded BIGINT NOT NULL DEFAULT 0, released BIGINT NOT NULL DEFAULT 0,
+ CHECK(paid=principal+bonus+credit AND refunded BETWEEN 0 AND paid)
+);
+CREATE TABLE IF NOT EXISTS wallet_refunds (
+ id BIGINT GENERATED BY DEFAULT AS IDENTITY (START WITH 1000000000000) PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES wallet_payments(order_id),
+ user_id BIGINT NOT NULL, merchant_id BIGINT NOT NULL, amount BIGINT NOT NULL, reason VARCHAR(255) NOT NULL,
+ evidence TEXT NOT NULL, status VARCHAR(12) NOT NULL DEFAULT 'PENDING', net BIGINT NOT NULL DEFAULT 0,
+ recovered BIGINT NOT NULL DEFAULT 0, compensation BIGINT NOT NULL DEFAULT 0,
+ returned_points BIGINT NOT NULL DEFAULT 0, revoked_points BIGINT NOT NULL DEFAULT 0,
+ tx_id VARCHAR(64), created_at TIMESTAMP WITH TIME ZONE NOT NULL, handled_at TIMESTAMP WITH TIME ZONE,
+ failure_reason VARCHAR(255)
+);
+CREATE INDEX IF NOT EXISTS wallet_refund_order ON wallet_refunds(order_id,status);
+CREATE TABLE IF NOT EXISTS wallet_audit (
+ id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, admin_id BIGINT NOT NULL,
+ action VARCHAR(32) NOT NULL, target VARCHAR(64) NOT NULL, reason VARCHAR(255),
+ created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS wallet_bonus_spend (
+ order_id BIGINT REFERENCES wallet_payments(order_id), lot_id BIGINT REFERENCES wallet_lots(id),
+ spent BIGINT NOT NULL CHECK(spent>0), restored BIGINT NOT NULL DEFAULT 0 CHECK(restored BETWEEN 0 AND spent),
+ PRIMARY KEY(order_id,lot_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS wallet_reversal_once ON wallet_transactions(kind, business_id);
+CREATE UNIQUE INDEX IF NOT EXISTS wallet_lot_source ON wallet_lots(source_id);
+ALTER TABLE wallet_payments ADD COLUMN IF NOT EXISTS quote_id VARCHAR(64) REFERENCES wallet_quotes(id);
+ALTER TABLE wallet_payments ADD COLUMN IF NOT EXISTS points_entry BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS api_alert_rule (
+    id VARCHAR(36) PRIMARY KEY,
+    version BIGINT NOT NULL,
+    method VARCHAR(12) NOT NULL,
+    route VARCHAR(512) NOT NULL,
+    metric VARCHAR(32) NOT NULL,
+    threshold INTEGER NOT NULL,
+    cooldown INTEGER NOT NULL,
+    channels VARCHAR(256) NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    active_key VARCHAR(600) UNIQUE,
+    effective_sec BIGINT NOT NULL,
+    last_sec BIGINT
+);
+
+CREATE TABLE IF NOT EXISTS api_alert_creation (
+    admin_id BIGINT NOT NULL,
+    request_key VARCHAR(128) NOT NULL,
+    payload TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    PRIMARY KEY (admin_id, request_key)
+);
+
+CREATE TABLE IF NOT EXISTS api_alert_event (
+    id VARCHAR(36) PRIMARY KEY,
+    rule_id VARCHAR(36) NOT NULL REFERENCES api_alert_rule(id),
+    method VARCHAR(12) NOT NULL,
+    route VARCHAR(512) NOT NULL,
+    metric VARCHAR(32) NOT NULL,
+    observed BIGINT NOT NULL,
+    threshold INTEGER NOT NULL,
+    triggered_sec BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS api_alert_event_time ON api_alert_event(triggered_sec, id);
+
+CREATE TABLE IF NOT EXISTS api_alert_delivery (
+    event_id VARCHAR(36) NOT NULL REFERENCES api_alert_event(id),
+    channel VARCHAR(32) NOT NULL,
+    status VARCHAR(12) NOT NULL,
+    attempts INTEGER NOT NULL,
+    attempted_sec BIGINT,
+    PRIMARY KEY (event_id, channel)
+);
+CREATE INDEX IF NOT EXISTS api_delivery_pending ON api_alert_delivery(status, attempts);
+
+CREATE TABLE IF NOT EXISTS admin_rule_audit (
+    audit_id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    admin_id BIGINT NOT NULL,
+    action VARCHAR(16) NOT NULL,
+    rule_type VARCHAR(32) NOT NULL,
+    rule_id VARCHAR(64) NOT NULL,
+    before_json TEXT,
+    after_json TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS admin_rule_audit_target ON admin_rule_audit(rule_type, rule_id, audit_id);
+
+-- Amounts withheld from withdrawal proceeds for previously spent bonus, in cents.
+CREATE TABLE IF NOT EXISTS wallet_bonus_recoveries (
+ withdrawal_id VARCHAR(64) NOT NULL,
+ lot_id BIGINT NOT NULL,
+ order_id BIGINT NOT NULL,
+ amount BIGINT NOT NULL CHECK(amount>0),
+ refunded BIGINT NOT NULL DEFAULT 0 CHECK(refunded BETWEEN 0 AND amount),
+ PRIMARY KEY(withdrawal_id,lot_id,order_id),
+ FOREIGN KEY(withdrawal_id,lot_id) REFERENCES wallet_reservations(withdrawal_id,lot_id),
+ FOREIGN KEY(order_id,lot_id) REFERENCES wallet_bonus_spend(order_id,lot_id)
+);
+CREATE INDEX IF NOT EXISTS wallet_recovery_spend ON wallet_bonus_recoveries(lot_id,order_id);
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS credit_reward BIGINT NOT NULL DEFAULT 0 CHECK(credit_reward>=0 AND credit_reward<=credit_limit);
+ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS original_principal BIGINT;
+UPDATE wallet_debts d SET original_principal=COALESCE(
+ (SELECT p.credit FROM wallet_payments p WHERE p.order_id=d.order_id),d.outstanding)
+WHERE d.original_principal IS NULL;
+ALTER TABLE wallet_debts ALTER COLUMN original_principal SET NOT NULL;
+ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS reward_granted BIGINT NOT NULL DEFAULT 0 CHECK(reward_granted>=0);
+CREATE INDEX IF NOT EXISTS wallet_tx_release ON wallet_transactions(related_id,kind,created_at);
+CREATE INDEX IF NOT EXISTS wallet_payment_merchant ON wallet_payments(merchant_id,order_id);
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS opening_principal BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS wallet_principal_entries (
+ wallet_id VARCHAR(64) NOT NULL REFERENCES wallets(id), tx_id VARCHAR(64) NOT NULL REFERENCES wallet_transactions(id),
+ delta BIGINT NOT NULL, PRIMARY KEY(wallet_id,tx_id)
+);
+CREATE TABLE IF NOT EXISTS wallet_checks (
+ wallet_id VARCHAR(64) PRIMARY KEY REFERENCES wallets(id), checked_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ issues VARCHAR(512) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS merchant_wallet_risk (
+ wallet_id VARCHAR(64) PRIMARY KEY REFERENCES wallets(id), cycle_start TIMESTAMP WITH TIME ZONE NOT NULL,
+ debt_limit BIGINT NOT NULL CHECK(debt_limit>=0), breached_at TIMESTAMP WITH TIME ZONE,
+ suspend_at TIMESTAMP WITH TIME ZONE
+);
+ALTER TABLE wallet_lots ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
+ALTER TABLE wallet_payments ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
+ALTER TABLE wallet_withdrawals ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
+CREATE INDEX IF NOT EXISTS wallet_group_pay ON wallet_payments(bonus_group);
+CREATE INDEX IF NOT EXISTS wallet_group_withdraw ON wallet_withdrawals(bonus_group,status);
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS points_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS points_price BIGINT CHECK (points_price > 0);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS points_version BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS point_redemptions (
+    order_id BIGINT PRIMARY KEY REFERENCES orders(id),
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    merchant_id BIGINT NOT NULL REFERENCES merchants(id),
+    product_id BIGINT NOT NULL REFERENCES products(id),
+    product_name VARCHAR(50) NOT NULL,
+    quantity INTEGER NOT NULL CHECK(quantity > 0),
+    unit_points BIGINT NOT NULL CHECK(unit_points > 0),
+    total_points BIGINT NOT NULL CHECK(total_points = unit_points * quantity),
+    spend_id BIGINT NOT NULL UNIQUE REFERENCES point_entries(id),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS redemption_customer ON point_redemptions(user_id,created_at,order_id);
+CREATE INDEX IF NOT EXISTS redemption_merchant ON point_redemptions(merchant_id,created_at,order_id);
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS redemption_fee BIGINT NOT NULL DEFAULT 0 CHECK(redemption_fee BETWEEN 0 AND 9999999999);
+ALTER TABLE point_redemptions ADD COLUMN IF NOT EXISTS delivery_fee BIGINT NOT NULL DEFAULT 0 CHECK(delivery_fee>=0);
+ALTER TABLE point_redemptions ADD COLUMN IF NOT EXISTS delivery_refunded BIGINT NOT NULL DEFAULT 0 CHECK(delivery_refunded BETWEEN 0 AND delivery_fee);

@@ -1,4 +1,5 @@
 <script setup>
+import { closeWithBonusConfirmation } from '@/api/closeWallet'
 import { onMounted, ref } from 'vue'
 import { getMyMerchant, updateMyMerchant, listBusinessCategories, deleteMyMerchant, getMyShopBusinessCategories, updateMyShopBusinessCategories } from '@/api/merchant'
 import ImageUploader from '@/components/ImageUploader.vue'
@@ -34,13 +35,14 @@ onMounted(async () => {
   }
 })
 async function save(){if(selectedCategoryIds.value.length<1||selectedCategoryIds.value.length>3){message.value='请选择一至三个经营品类';return}try{const [me]=await Promise.all([updateMyMerchant({businessScope:info.value.businessScope||'多品类',shopName:info.value.shopName,shopAddress:info.value.shopAddress}),updateMyShopBusinessCategories(selectedCategoryIds.value)]);info.value={...info.value,...me};message.value='资料已保存'}catch(e){message.value=e?.message||'保存失败'}}
-async function remove(){if(!window.confirm('确认注销商家账号？'))return;try{await deleteMyMerchant();location.href=import.meta.env.BASE_URL+'login'}catch(e){message.value=e?.message||'注销失败'}}
+async function remove(){if(!window.confirm('确认注销商家账号？请先完成订单、处理退款和提现，并清算钱包余额及欠款。仍可退款的订单需等收货满48小时。'))return;try{if (!await closeWithBonusConfirmation(deleteMyMerchant)) return;location.href=import.meta.env.BASE_URL+'login'}catch(e){message.value=e?.message||'注销失败'}}
 </script>
 
 <template>
   <section class="profile-page">
     <h2>商家信息</h2>
     <nav class="manage-links">
+      <RouterLink to="/merchant/wallet" class="manage-link">商家钱包</RouterLink>
       <RouterLink to="/merchant/reviews" class="manage-link" data-testid="merchant-link-reviews">评价管理</RouterLink>
       <RouterLink to="/merchant/messages" class="manage-link" data-testid="merchant-link-messages">消息中心</RouterLink>
     </nav>

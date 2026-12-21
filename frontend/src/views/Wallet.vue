@@ -1,379 +1,147 @@
 <script setup>
-// 虚拟钱包（SRS V2.0 §7.5 / FR-W）：五个余额维度 + 四类资金操作 + 流水筛选分页。
-// 所有金额都是后端返回的定点字符串，前端只做展示与格式校验，不自行做除法。
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { describeError, fieldErrorsOf } from '@/api/v2/client'
-import { getMyWallet, listTransactions, recharge, repay, transfer, withdraw } from '@/api/v2/wallet'
-import { isPositiveMoney } from '@/utils/money'
-import { formatDateTime, formatMoney } from '@/utils/format'
-import { WALLET_PANEL_CONFIG } from '@/domain/wallet'
-import { usePagedList } from '@/composables/usePagedList'
-import WalletActionPanel from '@/components/wallet/WalletActionPanel.vue'
-import WalletResult from '@/components/wallet/WalletResult.vue'
-import WalletTransactionList from '@/components/wallet/WalletTransactionList.vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
+import { readWallet, writeWallet } from '@/api/wallet'
+import WalletCredit from './WalletCredit.vue'
+import WalletRefundList from './WalletRefundList.vue'
+import './wallet.css'
 
-const PAGE_SIZE = 10
-const router = useRouter()
-
-// 从个人中心进来的页面保留“返回我的”；直接打开链接时退回个人中心。
-function goBack() {
-  router.push('/profile')
-}
-
+const actions = { recharges: '充值', withdrawals: '提现', repayments: '还款' }
+const types = { RECHARGE: '充值', BONUS: '赠金', WITHDRAWAL: '提现', WITHDRAWAL_REVERSAL: '提现退回',
+  BONUS_RECOVERY: '退款后赠金收回', BONUS_FORFEIT: '注销放弃赠金', TRANSFER: '历史转账', DELIVERY_FEE: '兑换配送费', DELIVERY_REFUND: '配送费退款', ORDER_PAYMENT: '支付', SETTLEMENT_RELEASE: '解冻', REFUND: '退款', REPAYMENT: '还款', INTEREST: '计息' }
+const states = { SUCCEEDED: '成功', FAILED: '失败', PENDING: '处理中' }
 const wallet = ref(null)
-const walletError = ref('')
-const walletLoading = ref(false)
-
-const type = ref('')
-const {
-  items: transactions,
-  page,
-  totalPages,
-  total,
-  loading: txnLoading,
-  error: txnError,
-  load: loadTransactions,
-} = usePagedList(
-  ({ page: nextPage, size, filter }) => listTransactions({ type: filter || undefined, page: nextPage, size }),
-  { pageSize: PAGE_SIZE, errorText: describeError, getFilter: () => type.value },
-)
-
-const panel = ref('') // recharge | withdraw | transfer | repay
+const action = ref('recharges')
 const amount = ref('')
-const recipientWalletId = ref('')
-const submitting = ref(false)
-const formError = ref('')
-const fieldErrors = ref({})
-const result = ref(null)
-const resultTitle = ref('')
-
-// 资金操作策略表：面板 key -> 提交函数（新增操作只需登记一条）。
-const SUBMIT_ACTIONS = {
-  recharge: (amountText) => recharge({ amount: amountText }),
-  withdraw: (amountText) => withdraw({ amount: amountText }),
-  transfer: (amountText, walletId) => transfer({ recipientWalletId: Number(walletId), amount: amountText }),
-  repay: (amountText) => repay({ amount: amountText }),
-}
-
-const restricted = computed(() => wallet.value?.status === 'RESTRICTED')
-const hasDebt = computed(
-  () => Number(wallet.value?.creditUsed || 0) > 0 || Number(wallet.value?.interestDue || 0) > 0,
-)
-
-async function loadWallet() {
-  walletLoading.value = true
-  walletError.value = ''
-  try {
-    wallet.value = await getMyWallet()
-  } catch (error) {
-    wallet.value = null
-    walletError.value = describeError(error)
-  } finally {
-    walletLoading.value = false
-  }
-}
-
-async function refreshAll() {
-  await Promise.all([loadWallet(), loadTransactions(1)])
-}
-
-function openPanel(name) {
-  panel.value = panel.value === name ? '' : name
-  amount.value = ''
-  recipientWalletId.value = ''
-  formError.value = ''
-  fieldErrors.value = {}
-  result.value = null
-}
-
-const formBlockedReason = computed(() => {
-  if (!panel.value) return ''
-  if (!isPositiveMoney(amount.value)) return '金额需为 0.01～99999999.99 且最多两位小数'
-  if (panel.value === 'transfer') {
-    const id = String(recipientWalletId.value).trim()
-    if (!/^[1-9]\d*$/.test(id)) return '请填写收款钱包 ID（正整数）'
-  }
-  if (panel.value === 'withdraw' && Number(amount.value) > Number(wallet.value?.withdrawableAmount || 0)) {
-    return '提现金额超过可提现余额'
-  }
-  return ''
+const busy = ref(false)
+const message = ref('')
+const list = ref({})
+const type = ref('')
+const withdrawal = ref(null)
+const withdrawalBlocked = computed(() => action.value === 'withdrawals' && !!wallet.value?.pendingWithdrawalId)
+const policy = computed(() => Number(wallet.value?.bonusPolicy?.remaining) > 0 ? wallet.value.bonusPolicy : null)
+const risk = computed(() => wallet.value?.merchantRisk)
+const clearsBonus = computed(() => {
+  const p = policy.value
+  if (!p || p.consumed || action.value !== 'withdrawals') return false
+  return Math.round(Number(amount.value) * 100) + Math.round(Number(p.withdrawn) * 100) >= Math.round(Number(p.threshold) * 100)
 })
-const canSubmit = computed(() => !formBlockedReason.value && !submitting.value)
+let timer
+let disposed = false
+
+async function load(page = 1) {
+  try {
+    wallet.value = await readWallet()
+    clearTimeout(timer)
+    if (!disposed && wallet.value.pendingWithdrawalId) {
+      const id = wallet.value.pendingWithdrawalId
+      timer = setTimeout(() => track(id), 3000)
+    }
+    list.value = await readWallet('/wallets/me/transactions', { type: type.value || undefined, page, size: 10 })
+  } catch (error) { message.value = error.message }
+}
+async function track(id) {
+  try {
+    withdrawal.value = await readWallet('/wallets/me/withdrawals/' + id)
+    if (disposed || wallet.value?.pendingWithdrawalId !== id) return
+    if (withdrawal.value.status !== 'PENDING') await load()
+    else {
+      clearTimeout(timer)
+      timer = setTimeout(() => track(id), 3000)
+    }
+  } catch (error) { message.value = error.message }
+}
+const amountInput = ref(null)
+async function prepareRepayment(value) {
+  action.value = 'repayments'
+  amount.value = value
+  message.value = ''
+  await nextTick()
+  amountInput.value?.focus()
+  amountInput.value?.scrollIntoView?.({ block: 'center' })
+}
 
 async function submit() {
-  if (submitting.value) return
-  if (formBlockedReason.value) {
-    formError.value = formBlockedReason.value
-    return
-  }
-  const action = SUBMIT_ACTIONS[panel.value]
-  if (!action) return
-  submitting.value = true
-  formError.value = ''
-  fieldErrors.value = {}
-  result.value = null
-  const payloadAmount = amount.value.trim()
+  if (busy.value || withdrawalBlocked.value) return
+  if (clearsBonus.value && !window.confirm(`本次提现成功后将清空本轮赠金 ¥${policy.value.remaining}，确认继续吗？`)) return
+  const body = { amount: amount.value.trim() }
+  if (['recharges', 'withdrawals'].includes(action.value)) body.channel = 'SIMULATED'
+  busy.value = true
   try {
-    const data = await action(payloadAmount, recipientWalletId.value.trim())
-    resultTitle.value = WALLET_PANEL_CONFIG[panel.value]?.resultTitle || ''
-    result.value = data
+    const result = await writeWallet('/wallets/me/' + action.value, body)
+    message.value = actions[action.value] + '已提交' + (result.bonusAmount ? '，赠金 ¥' + result.bonusAmount : '')
+    if (action.value === 'repayments') {
+      message.value = '已还本金 ¥' + result.principalPaid + '，利息 ¥' + result.interestPaid
+      if (Number(result.creditIncrease) > 0) message.value += '，额度增加 ¥' + result.creditIncrease
+    }
     amount.value = ''
-    recipientWalletId.value = ''
-    await refreshAll()
+    if (action.value === 'withdrawals') {
+      wallet.value = { ...wallet.value, pendingWithdrawalId: result.id }
+      withdrawal.value = result
+    }
+    await load()
+    if (action.value === 'withdrawals' && !wallet.value.pendingWithdrawalId) await track(result.id)
   } catch (error) {
-    formError.value = describeError(error)
-    fieldErrors.value = fieldErrorsOf(error)
-  } finally {
-    submitting.value = false
+    message.value = error.message
+    if (action.value === 'withdrawals' && error.httpStatus === 409) await load()
   }
+  finally { busy.value = false }
 }
-
-onMounted(refreshAll)
+onMounted(() => load())
+onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
 </script>
-
 <template>
-  <section class="wallet-page">
-    <button class="page-back" data-testid="wallet-back" @click="goBack">← 返回我的</button>
-    <header class="wallet-head">
-      <div>
-        <p class="eyebrow">我的钱包</p>
-        <p v-if="wallet" data-testid="wallet-balance" class="balance">¥{{ formatMoney(wallet.availableAmount) }}</p>
-        <p v-else class="balance">—</p>
-        <p class="balance-tip">
-          可用余额<span v-if="wallet">（含奖励金 ¥{{ formatMoney(wallet.bonusBalance) }}）</span>
+  <main class="wallet-page">
+    <section class="balance" v-if="wallet">
+      <h2>可用余额 · {{ wallet.status === 'ACTIVE' ? '正常' : '受限' }}</h2>
+      <b>¥{{ wallet.availableAmount }}</b>
+      <p v-if="Number(wallet.principalBalance) < 0" role="alert">退款后本金余额 ¥{{ wallet.principalBalance }}，后续营业收入或充值将优先抵扣欠款。结清前无法提现或注销。</p>
+      <p>含赠金 ¥{{ wallet.bonusBalance }}　可提现 ¥{{ wallet.withdrawableAmount }}　冻结 ¥{{ wallet.frozenAmount }}</p>
+      <template v-if="risk">
+        <p v-if="Number(wallet.refundReserve) > 0">首个 30 天预留可退款金额 ¥{{ wallet.refundReserve }}，已从可提现金额中扣除。</p>
+        <p>本期欠款限额 ¥{{ risk.debtLimit }} · 下次更新 {{ new Date(risk.nextCycleAt).toLocaleDateString() }}</p>
+        <p v-if="risk.deadline" role="alert">
+          已超限 ¥{{ risk.excess }}。
+          {{ risk.suspended ? '已暂停接新单，补足至限额内自动恢复。' : '请在 ' + new Date(risk.deadline).toLocaleString() + ' 前补足，逾期暂停接新单。' }}
         </p>
-      </div>
-      <span
-        v-if="wallet"
-        data-testid="wallet-status"
-        class="wallet-status"
-        :class="{ restricted }"
-      >{{ restricted ? '受限' : '正常' }}</span>
-    </header>
-
-    <p v-if="walletLoading" class="muted" data-testid="wallet-loading">钱包加载中…</p>
-    <div v-else-if="walletError" class="error-box" data-testid="wallet-error">
-      <p>{{ walletError }}</p>
-      <button class="ghost" @click="refreshAll">重试</button>
-    </div>
-
-    <template v-if="wallet">
-      <dl class="stat-grid">
-        <div class="stat"><dt>可提现</dt><dd data-testid="wallet-withdrawable">¥{{ formatMoney(wallet.withdrawableAmount) }}</dd></div>
-        <div class="stat"><dt>冻结</dt><dd data-testid="wallet-frozen">¥{{ formatMoney(wallet.frozenAmount) }}</dd></div>
-        <div class="stat"><dt>奖励金</dt><dd data-testid="wallet-bonus">¥{{ formatMoney(wallet.bonusBalance) }}</dd></div>
-        <div class="stat">
-          <dt>授信额度</dt>
-          <dd data-testid="wallet-credit">¥{{ formatMoney(wallet.creditUsed) }} / ¥{{ formatMoney(wallet.creditLimit) }}</dd>
-        </div>
-      </dl>
-
-      <p v-if="hasDebt" class="debt" data-testid="wallet-debt">
-        待还本金 ¥{{ formatMoney(wallet.creditUsed) }} · 待还利息 ¥{{ formatMoney(wallet.interestDue) }} ·
-        {{ wallet.nextDueAt ? `到期 ${formatDateTime(wallet.nextDueAt, '—')}` : '暂无到期时间' }}
-      </p>
-      <p v-if="restricted" class="restricted-tip" data-testid="wallet-restricted-tip">
-        钱包已被限制：可查询、还款与接收退款，暂不可充值、提现、转账或下单支付。
-      </p>
-
-      <div class="actions">
-        <button data-testid="action-recharge" :disabled="restricted" @click="openPanel('recharge')">充值</button>
-        <button data-testid="action-withdraw" :disabled="restricted" @click="openPanel('withdraw')">提现</button>
-        <button data-testid="action-transfer" :disabled="restricted" @click="openPanel('transfer')">转账</button>
-        <button data-testid="action-repay" :disabled="!hasDebt" @click="openPanel('repay')">还款</button>
-      </div>
-
-      <WalletActionPanel
-        v-if="panel"
-        v-model:amount="amount"
-        v-model:wallet-id="recipientWalletId"
-        :panel="panel"
-        :submitting="submitting"
-        :form-error="formError"
-        :field-errors="fieldErrors"
-        :can-submit="canSubmit"
-        @close="openPanel('')"
-        @submit="submit"
-      />
-
-      <WalletResult v-if="result" :panel="panel" :result="result" :title="resultTitle" />
-    </template>
-
-    <WalletTransactionList
-      v-model:type="type"
-      :items="transactions"
-      :loading="txnLoading"
-      :error="txnError"
-      :page="page"
-      :total-pages="totalPages"
-      :total="total"
-      :wallet="wallet"
-      @filter-change="loadTransactions(1)"
-      @prev="loadTransactions(page - 1)"
-      @next="loadTransactions(page + 1)"
-    />
-
-    <p v-if="!wallet && !walletLoading" class="muted">
-      钱包接口未就绪时，这里只展示空态；后端部署后自动恢复。
-    </p>
-  </section>
+      </template>
+      <p v-else>赠金足额时抵扣应付金额的 45%，不足时保留到下次。</p>
+      <small>钱包号　{{ wallet.walletId }}</small>
+    </section>
+    <WalletCredit v-if="wallet" :wallet="wallet" :busy="busy" @repay="prepareRepayment" />
+    <section>
+      <form @submit.prevent="submit">
+        <select aria-label="操作" v-model="action" @change="amount = ''; message = ''" :disabled="busy">
+          <option v-for="(label, key) in actions" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <input ref="amountInput" :disabled="busy" required inputmode="decimal" v-model="amount" placeholder="金额（元）" pattern="[0-9]{1,8}([.][0-9]{1,2})?">
+        <button class="primary" :disabled="busy || withdrawalBlocked">{{ withdrawalBlocked ? '提现处理中' : '确认' + actions[action] }}</button>
+      </form>
+      <p v-if="withdrawalBlocked">上一笔提现结束后可再次申请。<button type="button" @click="load()">刷新状态</button></p>
+      <small v-if="action === 'repayments'">仅使用钱包本金还款，先还利息，再按到期顺序偿还本金。</small>
+      <template v-else>
+        <small>模拟通道 · 提现可能产生手续费。顾客与商家之间仅通过订单支付和退款划转资金。</small>
+        <p v-if="policy?.consumed">本轮已有消费，提现保留赠金。全额退款后将重新核算。</p>
+        <p v-else-if="policy">本轮尚无消费，累计成功提现 ¥{{ policy.withdrawn }}，达到 ¥{{ policy.threshold }} 将清空本轮赠金。</p>
+        <p v-if="clearsBonus" role="alert">本次提现将收回赠金 ¥{{ policy.remaining }}。</p>
+      </template>
+      <p role="status">{{ message }}</p>
+      <p v-if="withdrawal">提现{{ states[withdrawal.status] }} · 手续费 ¥{{ withdrawal.feeAmount }} · 扣回赠金 ¥{{ withdrawal.bonusDeducted }} · 核算净额 ¥{{ withdrawal.netAmount }}</p>
+    </section>
+    <section>
+      <h3>交易流水 <button @click="load()">刷新</button></h3>
+      <select aria-label="流水类型" v-model="type" @change="load()">
+        <option value="">全部类型</option>
+        <option v-for="(label, key) in types" :key="key" :value="key">{{ label }}</option>
+      </select>
+      <p v-if="list.total === 0">暂无交易</p>
+      <details v-for="row in list.items" :key="row.id">
+        <summary>{{ types[row.type] }} · {{ states[row.status] }} · ¥{{ row.amount }}　<small>{{ new Date(row.createdAt).toLocaleString() }}</small></summary>
+        <p>流水号 {{ row.id }}</p><p>{{ row.fromWalletId }} → {{ row.toWalletId }}</p>
+        <button v-if="row.type === 'WITHDRAWAL'" @click="track(row.businessId)">查询提现结果</button>
+      </details>
+      <button v-if="list.page > 1" @click="load(list.page - 1)">上一页</button>
+      <button v-if="list.page < list.totalPages" @click="load(list.page + 1)">下一页</button>
+    </section>
+    <WalletRefundList @changed="load()" />
+  </main>
 </template>
-
-<style scoped>
-.wallet-page {
-  max-width: 46rem;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.wallet-head {
-  background: var(--brand-gradient);
-  color: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.2rem 1.4rem;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.eyebrow {
-  margin: 0;
-  font-size: 0.85rem;
-  opacity: 0.85;
-}
-.balance {
-  margin: 0.2rem 0 0;
-  font-size: 2.2rem;
-  font-weight: 800;
-  line-height: 1.1;
-  word-break: break-all;
-}
-.balance-tip {
-  margin: 0.2rem 0 0;
-  font-size: 0.85rem;
-  opacity: 0.9;
-}
-.wallet-status {
-  background: rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
-  padding: 0.2rem 0.8rem;
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-.wallet-status.restricted {
-  background: #5c1b00;
-}
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin: 0;
-}
-.stat {
-  background: #fff;
-  border-radius: 12px;
-  padding: 0.8rem 0.9rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
-  min-width: 0;
-}
-.stat dt {
-  color: #999;
-  font-size: 0.78rem;
-}
-.stat dd {
-  margin: 0.25rem 0 0;
-  font-weight: 700;
-  color: #333;
-  word-break: break-all;
-}
-.debt,
-.restricted-tip {
-  margin: 0;
-  font-size: 0.85rem;
-  border-radius: 10px;
-  padding: 0.6rem 0.9rem;
-}
-.debt {
-  background: #fff7f0;
-  border: 1px solid #ffe3cf;
-  color: #8a4b00;
-}
-.restricted-tip {
-  background: #fff0f0;
-  border: 1px solid #ffd9d9;
-  color: #b3261e;
-}
-.actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6rem;
-}
-.actions button {
-  border: none;
-  border-radius: 12px;
-  background: #fff;
-  color: #ff5000;
-  font-weight: 700;
-  padding: 0.75rem 0.4rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
-  cursor: pointer;
-}
-.actions button:disabled {
-  color: #c9c9c9;
-  cursor: not-allowed;
-}
-.muted {
-  color: #aaa;
-  text-align: center;
-  margin: 0;
-}
-.error-box {
-  background: #fff7f5;
-  border: 1px solid #ffd9cc;
-  border-radius: 12px;
-  padding: 0.8rem 1rem;
-  color: #b3261e;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-}
-.error-box p {
-  margin: 0;
-  font-size: 0.88rem;
-}
-.error-box button {
-  border: 1px solid #ffbfae;
-  background: #fff;
-  color: #b3261e;
-  border-radius: 999px;
-  padding: 0.3rem 0.9rem;
-  cursor: pointer;
-}
-@media (max-width: 520px) {
-  .stat-grid,
-  .actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .balance {
-    font-size: 1.8rem;
-  }
-  .wallet-page {
-    gap: 0.7rem;
-  }
-}
-.page-back {
-  align-self: flex-start;
-  border: none;
-  background: transparent;
-  color: #888;
-  font-size: 0.85rem;
-  cursor: pointer;
-  padding: 0.1rem 0;
-}
-.page-back:hover {
-  color: #ff5a1f;
-}
-</style>

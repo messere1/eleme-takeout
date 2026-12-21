@@ -40,7 +40,8 @@ class OrderBoundaryServiceTest {
     @BeforeEach
     void setUp() {
         service = new OrderService(
-                orderMapper, cartMapper, productMapper, shopMapper, userMapper, merchantMapper);
+                orderMapper, cartMapper, productMapper, shopMapper, userMapper, merchantMapper,
+                java.time.Clock.systemDefaultZone());
     }
 
     @Test

@@ -5,6 +5,8 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/order', () => ({ getOrder: vi.fn(), payOrder: vi.fn() }))
+vi.mock('@/api/wallet', () => ({ readWallet: vi.fn(), writeWallet: vi.fn() }))
+import { readWallet, writeWallet } from '@/api/wallet'
 vi.mock('@/api/v2/coupons', () => ({
   listCoupons: vi.fn(() => Promise.resolve({ items: [] })),
   useCoupon: vi.fn(() => Promise.resolve({})),
@@ -87,4 +89,38 @@ describe('收银台', () => {
 
     expect(wrapper.text()).toContain('无法加载订单')
   })
+})
+
+it('钱包单修改抵扣积分后须重新报价，支付使用最新报价', async () => {
+  readWallet.mockResolvedValue({ availableAmount: '30.00' })
+  const quote = { quoteId: 'a', payableAmount: '17.00', pointsDiscount: '0.00', expiresAt: '2099-01-01T00:00:00Z' }
+  writeWallet.mockResolvedValueOnce(quote).mockResolvedValueOnce({ ...quote, quoteId: 'b', payableAmount: '16.00' })
+  const { wrapper } = await mountPay({ settlementMode: 'WALLET' })
+  const button = wrapper.get('[data-testid="pay-submit"]')
+  await wrapper.get('input').setValue('100')
+  expect(button.element.disabled).toBe(true)
+  await wrapper.get('.pay-box button').trigger('click')
+  await flushPromises()
+  expect(writeWallet).toHaveBeenCalledWith('/orders/11/checkout-quotes', { pointsToUse: 100 })
+  expect(wrapper.text()).toContain('¥16.00')
+  await button.trigger('click')
+  expect(writeWallet).toHaveBeenCalledWith('/orders/11/payments', { method: 'WALLET', quoteId: 'b' })
+})
+
+it('赠金余额超过上限时按报价预览，缺少本金时提示补足', async () => {
+  readWallet.mockResolvedValue({ availableAmount: '150.00', bonusBalance: '100.00', withdrawableAmount: '50.00' })
+  writeWallet.mockResolvedValueOnce({ payableAmount: '100.00', bonusLimit: '45.00', pointsDiscount: '1.00',
+    expiresAt: '2099-01-01T00:00:00Z' })
+  const { wrapper } = await mountPay({ settlementMode: 'WALLET', totalAmount: 101 })
+  expect(wrapper.text()).toContain('赠金 ¥45.00 · 本金 ¥50.00')
+  expect(wrapper.text()).toContain('还差 ¥5.00')
+  expect(wrapper.get('[data-testid="pay-submit"]').element.disabled).toBe(true)
+})
+
+it('赠金不足45%时整笔使用本金', async () => {
+  readWallet.mockResolvedValue({ availableAmount: '144.99', bonusBalance: '44.99', withdrawableAmount: '100.00' })
+  writeWallet.mockResolvedValueOnce({ payableAmount: '100.00', bonusLimit: '45.00', pointsDiscount: '0.00',
+    expiresAt: '2099-01-01T00:00:00Z' })
+  const { wrapper } = await mountPay({ settlementMode: 'WALLET', totalAmount: 100 })
+  expect(wrapper.text()).toContain('赠金 ¥0.00 · 本金 ¥100.00')
 })

@@ -28,7 +28,16 @@ class RefundControllerTest {
     @Mock private AdminMapper admins;
     private RefundController controller;
 
-    @BeforeEach void setUp() { controller = new RefundController(refunds, orders, admins); }
+    private AdminRefundController admin;
+    private MerchantRefundController merchant;
+
+    @BeforeEach
+    void setUp() {
+        RefundService service = new RefundService(refunds, orders, admins);
+        controller = new RefundController(service);
+        admin = new AdminRefundController(service);
+        merchant = new MerchantRefundController(service);
+    }
 
     @Test void refundRejectsForeignUnpaidAndExcessRequests() {
         when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order(8L, false)));
@@ -55,14 +64,14 @@ class RefundControllerTest {
         pending.setId(4L);
         when(refunds.findById(4L)).thenReturn(Optional.of(pending));
         when(refunds.decide(4L, "APPROVED")).thenReturn(0);
-        assertCode(() -> controller.decide(new UserPrincipal(9L, "ADMIN"), 4L,
+        assertCode(() -> admin.decide(new UserPrincipal(9L, "ADMIN"), 4L,
                 new RefundDecisionRequest("APPROVED")), "BUSINESS_CONFLICT");
 
         RefundRequest approved = mock(RefundRequest.class);
         when(approved.getStatus()).thenReturn("APPROVED");
         when(refunds.findById(5L)).thenReturn(Optional.of(pending), Optional.of(approved));
         when(refunds.decide(5L, "APPROVED")).thenReturn(1);
-        assertThat(controller.decide(new UserPrincipal(9L, "ADMIN"), 5L,
+        assertThat(admin.decide(new UserPrincipal(9L, "ADMIN"), 5L,
                 new RefundDecisionRequest("APPROVED")).data().getStatus()).isEqualTo("APPROVED");
         verify(admins).audit(9L, "SET_STATUS", "REFUND", 5L);
     }
@@ -72,7 +81,7 @@ class RefundControllerTest {
         pending.setId(4L);
         when(refunds.findById(4L)).thenReturn(Optional.of(pending));
         when(refunds.decideForMerchant(4L, 12L, "REJECTED")).thenReturn(0);
-        assertCode(() -> controller.merchantDecide(new UserPrincipal(12L, "MERCHANT"), 4L,
+        assertCode(() -> merchant.merchantDecide(new UserPrincipal(12L, "MERCHANT"), 4L,
                 new RefundDecisionRequest("REJECTED")), "FORBIDDEN");
     }
 

@@ -17,11 +17,12 @@ defineProps({
       <li v-for="record in items" :key="record.id" :data-testid="`redemption-${record.id}`" class="entry-row">
         <div class="entry-main">
           <span class="entry-type">{{ record.itemName }} ×{{ record.quantity }}</span>
+          <small>配送费 ¥{{ ((record.deliveryFeeCents ?? 0) / 100).toFixed(2) }}</small>
           <span class="entry-delta minus">−{{ formatInteger(record.usedPoints) }}</span>
         </div>
         <div class="entry-meta">
           <span>{{ formatDateTime(record.createdAt, '—') }}</span>
-          <span>{{ record.status === 'SUCCEEDED' ? '已完成' : record.status }}</span>
+          <RouterLink :to="`/orders/${record.orderId}`">查看订单 ›</RouterLink>
         </div>
       </li>
     </ul>

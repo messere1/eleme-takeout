@@ -24,7 +24,7 @@ class ProductBoundaryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ProductService(productMapper, categoryMapper, shopMapper);
+        service = new ProductService(productMapper, categoryMapper, new ProductAccess(productMapper, shopMapper));
     }
 
     @Test

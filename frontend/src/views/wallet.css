@@ -1,0 +1,15 @@
+.wallet-page { max-width: 46rem; margin: 1rem auto; color: #233448; overflow-wrap: anywhere; }
+.wallet-page section { background: white; padding: 1.25rem; margin-bottom: 1rem; border-radius: 18px; box-shadow: 0 4px 22px #2135550c; }
+.wallet-page .balance { background: linear-gradient(120deg,#123959,#096e71); color: white; }
+.wallet-page h2, .wallet-page h3 { font-size: 1.05rem; margin: 0 0 .75rem; }
+.wallet-page b { font-size: 2.2rem; font-variant-numeric: tabular-nums; }
+.wallet-page p, .wallet-page form { margin: .65rem 0; line-height: 1.6; }
+.wallet-page small { opacity: .85; }
+.wallet-page form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.wallet-page :is(input,select,button) { border: 1px solid #cddae2; border-radius: 9px; padding: .6rem; max-width: 100%; background: white; }
+.wallet-page :is(button,summary,select) { cursor: pointer; }
+.wallet-page button { color: #126568; margin-right: .35rem; }
+.wallet-page button.primary { background: #086e70; color: white; }
+.wallet-page button:disabled { opacity: .55; }
+.wallet-page article, .wallet-page details { border-top: 1px solid #edf0f4; padding: .9rem 0; }
+.wallet-page [role=alert] { color: #ab381a; }

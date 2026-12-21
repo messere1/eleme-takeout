@@ -29,7 +29,7 @@ class ProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        productService = new ProductService(productMapper, categoryMapper, shopMapper);
+        productService = new ProductService(productMapper, categoryMapper, new ProductAccess(productMapper, shopMapper));
     }
 
     @Test

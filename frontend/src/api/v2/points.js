@@ -17,15 +17,15 @@ export function listMallItems({ page, size } = {}) {
   return get('/points/mall/items', { page, size })
 }
 
-export function redeem({ itemId, quantity }) {
-  return post('/points/mall/redemptions', { itemId, quantity })
+export function redeem(body, idempotencyKey) {
+  return post('/points/mall/redemptions', body, { idempotencyKey })
 }
 
 export function listRedemptions({ page, size } = {}) {
   return get('/points/mall/redemptions', { page, size })
 }
 
-// —— 管理端（规则保留历史版本，开关需 expectedVersion；商品 PATCH 同样带版本） ——
+// —— 管理端（规则保留历史版本，开关需 expectedVersion） ——
 
 export function listPointRules({ kind, channel, page, size } = {}) {
   return get('/admin/point-rules', { kind, channel, page, size })
@@ -45,12 +45,4 @@ export function createPointRule({
 
 export function updatePointRule(ruleId, { enabled, expectedVersion }) {
   return patch(`/admin/point-rules/${ruleId}`, { enabled, expectedVersion })
-}
-
-export function createMallItem({ name, pointsPrice, stock, enabled = true }) {
-  return post('/admin/points/mall/items', { name, pointsPrice, stock, enabled })
-}
-
-export function updateMallItem(itemId, { name, pointsPrice, stock, enabled, expectedVersion }) {
-  return patch(`/admin/points/mall/items/${itemId}`, { name, pointsPrice, stock, enabled, expectedVersion })
 }

@@ -1,4 +1,5 @@
 <script setup>
+import { closeWithBonusConfirmation } from '@/api/closeWallet'
 import { onMounted, reactive, ref } from 'vue'
 import { getProfile, updateProfile, deleteAccount } from '@/api/user'
 import ImageUploader from '@/components/ImageUploader.vue'
@@ -28,8 +29,8 @@ async function load() {
 }
 
 async function removeAccount(){
-  if(!window.confirm('确认注销账号？存在进行中订单时将无法注销。')) return
-  try{await deleteAccount();session.clear();router.push('/login')}catch(e){message.value=e?.message||'注销失败'}
+  if(!window.confirm('确认注销账号？注销后无法再申请退款。请先完成订单、处理退款和提现，并清算钱包余额及欠款。')) return
+  try{if (!await closeWithBonusConfirmation(deleteAccount)) return;session.clear();router.push('/login')}catch(e){message.value=e?.message||'注销失败'}
 }
 
 async function save() {

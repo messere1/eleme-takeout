@@ -1,4 +1,5 @@
 <script setup>
+import { writeWallet } from '@/api/wallet'
 // 订单列表：顶部四个分类页签直接切换（全部 / 待收货·使用 / 待评价 / 退款·取消）。
 // 说明：V1 订单接口只能按单一状态过滤，为了让「全部」不重复、顺序稳定，
 // 这里一次性拉全量订单，分类与分页都在前端完成（评价状态另查 V2 review-status）。
@@ -96,7 +97,7 @@ async function confirmRow(order) {
   if (!canConfirmOrder(order)) return
   loadError.value = ''
   try {
-    const res = await confirmOrder(order.id)
+    const res = order.settlementMode === "WALLET" ? await writeWallet(`/orders/${order.id}/confirm`) : await confirmOrder(order.id)
     order.status = res?.status || 'COMPLETED'
   } catch (error) {
     loadError.value = errorMessage(error, '确认失败，请稍后重试')

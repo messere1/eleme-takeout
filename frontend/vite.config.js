@@ -24,8 +24,8 @@ export default defineConfig({
   // 联调代理：后端 8080 未配置 CORS，前端 dev 请求统一走本代理转发。
   server: {
     proxy: {
-      // 本地开发将 V2 路由优先转给 mock。只读预览统一使用远端代理策略。
-      ...(!previewTarget && { '/api/v2': {
+      // 显式启用时将 V2 路由转给 mock。只读预览统一使用远端代理策略。
+      ...(!previewTarget && process.env.VITE_USE_V2_MOCK === 'true' && { '/api/v2': {
         target: 'http://localhost:8090',
         changeOrigin: true,
       } }),

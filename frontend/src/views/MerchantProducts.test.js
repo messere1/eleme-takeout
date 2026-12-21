@@ -6,6 +6,15 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { patch } from '@/api/v2/client'
+vi.mock('@/api/v2/client', () => ({
+  get: vi.fn(async path => path.includes('/products/')
+    ? { enabled: true, version: 2, price: 8.5, pointsPrice: 680 }
+    : { deliveryFeeCents: 150 }),
+  patch: vi.fn(),
+  describeError: error => error.message,
+}))
+
 vi.mock('@/api/upload', () => ({ uploadImage: vi.fn() }))
 vi.mock('@/api/shop', () => ({
   getMyShop: vi.fn(),
@@ -133,6 +142,43 @@ describe('商家商品管理', () => {
       expect(updateProductPrice).not.toHaveBeenCalled()
       expect(wrapper.text()).toContain('0.01～99999999.99')
     }
+  })
+
+  it.each([true, false])('商城商品同步改价，自动调整 %s', async auto => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(auto)
+    try {
+      const { wrapper } = await mountProducts([{ ...PRODUCTS[0], price: 8.5 }])
+      updateProductPrice.mockRejectedValueOnce({ code: 'MALL_PRICE_REQUIRED' })
+      patch.mockResolvedValueOnce({ enabled: true, price: 5, pointsPrice: auto ? 400 : 300 })
+      await setField(wrapper, 'product-mgmt-price-40', '5')
+      await wrapper.get('[data-testid="product-mgmt-save-price-40"]').trigger('click')
+      await flushPromises()
+      expect(confirm).toHaveBeenCalledOnce()
+      if (!auto) {
+        expect(patch).not.toHaveBeenCalled()
+        const editor = wrapper.get('.points-config')
+        expect(editor.text()).toContain('最多 500 积分')
+        await editor.get('input').setValue('300')
+        await editor.findAll('button').find(b => b.text() === '保存并上架').trigger('click')
+        await flushPromises()
+      }
+      expect(patch).toHaveBeenCalledWith('/merchant/points/products/40', {
+        enabled: true, expectedVersion: 2, newPriceCents: 500, proportional: auto,
+        ...(auto ? {} : { pointsPrice: 300 }),
+      })
+      expect(wrapper.get('.mgmt-price').text()).toContain('5.00')
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+
+  it('店铺配送费从元转为整数分提交', async () => {
+    const { wrapper } = await mountProducts()
+    patch.mockResolvedValueOnce({ deliveryFeeCents: 235 })
+    await wrapper.get('.settlement input').setValue('2.35')
+    await wrapper.get('.settlement form').trigger('submit')
+    await flushPromises()
+    expect(patch).toHaveBeenCalledWith('/merchant/points/delivery', { deliveryFeeCents: 235 })
   })
 
   it('改价接受两位小数以内金额', async () => {

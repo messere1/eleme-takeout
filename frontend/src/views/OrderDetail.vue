@@ -1,4 +1,5 @@
 <script setup>
+import { writeWallet } from '@/api/wallet'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
@@ -16,6 +17,10 @@ const router = useRouter()
 const orderId = Number(route.params.id)
 
 const detail = ref(null)
+const redeemedPoints = computed(() => (detail.value?.items ?? []).reduce(
+  (sum, item) => sum + Math.round(Number(item.subtotal) * 100), 0,
+))
+const deliveryFee = computed(() => (Math.round(Number(detail.value?.totalAmount) * 100) - redeemedPoints.value) / 100)
 const loadError = ref('')
 const refundAmount = ref('')
 const refundReason = ref('')
@@ -88,9 +93,11 @@ async function submitRefund() {
   refundSubmitting.value = true
   refundMessage.value = ''
   try {
-    await requestRefund(orderId, {
+    const wallet = detail.value.settlementMode === "WALLET"
+    const submit = wallet ? (id, body) => writeWallet(`/orders/${id}/refunds`, body) : requestRefund
+    await submit(orderId, {
       // 上面已校验过格式，这里的 Number 不会产生指数形式或多于两位的小数。
-      amount: Number(refundAmount.value.trim()),
+      amount: wallet ? refundAmount.value.trim() : Number(refundAmount.value.trim()),
       reason: refundReason.value.trim(),
       evidenceUrls: refundEvidenceUrls.value,
     })
@@ -113,6 +120,7 @@ async function submitRefund() {
     <template v-if="detail">
       <header class="detail-head">
         <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
+        <p v-if="detail.orderType === 'POINTS_REDEMPTION'">积分兑换 · 已用 {{ redeemedPoints }} 积分。合计含配送费 ¥{{ formatMoney(deliveryFee) }}。退款按比例退回有效积分和配送费本金。</p>
         <span data-testid="order-status" class="order-status">{{ detail.status }}</span>
       </header>
       <RouterLink
@@ -189,6 +197,7 @@ async function submitRefund() {
         合计
         <strong data-testid="order-total" class="order-total">¥{{ formatMoney(detail.totalAmount) }}</strong>
       </footer>
+      <p v-if="detail.paymentStatus === 'PAID' && detail.settlementMode === 'WALLET'">确认收货后 48 小时内可申请退款，已提交的申请可在截止后继续审核。</p>
       <RefundForm
         v-if="detail.paymentStatus === 'PAID'"
         v-model:amount="refundAmount"

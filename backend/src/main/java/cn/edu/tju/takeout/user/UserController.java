@@ -42,8 +42,9 @@ public class UserController {
     }
 
     @DeleteMapping("/me")
-    public ApiResponse<Void> deleteAccount(@AuthenticationPrincipal UserPrincipal principal) {
-        userService.deleteAccount(principal.userId());
+    public ApiResponse<Void> deleteAccount(@AuthenticationPrincipal UserPrincipal principal,
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String forfeitBonus) {
+        userService.deleteAccount(principal.userId(),forfeitBonus);
         return ApiResponse.success(null);
     }
 }

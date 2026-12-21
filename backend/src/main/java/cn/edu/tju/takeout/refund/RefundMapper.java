@@ -12,6 +12,9 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface RefundMapper {
+    @Select("SELECT EXISTS(SELECT 1 FROM wallet_refunds WHERE id=#{id})")
+    boolean isWalletRefund(Long id);
+
     @Insert("""
             INSERT INTO refund_requests(
                 order_id, user_id, amount, reason, evidence_urls, status, created_at)
