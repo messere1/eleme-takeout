@@ -16,7 +16,7 @@ public class WalletService {
     private final WalletStore store;
     private final WalletCredit credit;
     private static final Set<String> TYPES=Set.of("RECHARGE","BONUS","WITHDRAWAL","WITHDRAWAL_REVERSAL",
-            "BONUS_FORFEIT","BONUS_RECOVERY","TRANSFER","ORDER_PAYMENT","SETTLEMENT_RELEASE","REFUND","REPAYMENT","INTEREST");
+            "DELIVERY_FEE","DELIVERY_REFUND","BONUS_FORFEIT","BONUS_RECOVERY","TRANSFER","ORDER_PAYMENT","SETTLEMENT_RELEASE","REFUND","REPAYMENT","INTEREST");
 
     @Value("${takeout.wallet.channel:SUCCESS}")
     private String channel;

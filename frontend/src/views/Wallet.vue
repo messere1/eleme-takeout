@@ -7,7 +7,7 @@ import './wallet.css'
 
 const actions = { recharges: '充值', withdrawals: '提现', repayments: '还款' }
 const types = { RECHARGE: '充值', BONUS: '赠金', WITHDRAWAL: '提现', WITHDRAWAL_REVERSAL: '提现退回',
-  BONUS_RECOVERY: '退款后赠金收回', BONUS_FORFEIT: '注销放弃赠金', TRANSFER: '历史转账', ORDER_PAYMENT: '支付', SETTLEMENT_RELEASE: '解冻', REFUND: '退款', REPAYMENT: '还款', INTEREST: '计息' }
+  BONUS_RECOVERY: '退款后赠金收回', BONUS_FORFEIT: '注销放弃赠金', TRANSFER: '历史转账', DELIVERY_FEE: '兑换配送费', DELIVERY_REFUND: '配送费退款', ORDER_PAYMENT: '支付', SETTLEMENT_RELEASE: '解冻', REFUND: '退款', REPAYMENT: '还款', INTEREST: '计息' }
 const states = { SUCCEEDED: '成功', FAILED: '失败', PENDING: '处理中' }
 const wallet = ref(null)
 const action = ref('recharges')

@@ -136,11 +136,11 @@ async function redeem({ item, quantity }) {
     message.value = '可用积分不足'
     return
   }
-  if (!window.confirm(`确认使用 ${total} 积分兑换「${item.name}」×${quantity}，配送至 ${delivery.value.deliveryAddress}？`)) return
+  if (!window.confirm(`确认使用 ${total} 积分兑换「${item.name}」×${quantity}，另从钱包本金支付配送费 ¥${((item.deliveryFeeCents ?? 0) / 100).toFixed(2)}，配送至 ${delivery.value.deliveryAddress}？`)) return
   redeeming.value = item.itemId
   message.value = ''
   try {
-    const body = { itemId: item.itemId, quantity, pointsPrice: item.pointsPrice, ...delivery.value }
+    const body = { itemId: item.itemId, quantity, pointsPrice: item.pointsPrice, deliveryFeeCents: item.deliveryFeeCents ?? 0, ...delivery.value }
     const signature = JSON.stringify(body)
     if (retry?.signature !== signature) retry = { signature, key: newIdempotencyKey() }
     const data = await postRedemption(body, retry.key)
@@ -153,6 +153,7 @@ async function redeem({ item, quantity }) {
   } catch (error) {
     message.value = describeError(error)
     messageError.value = true
+    if ([404, 409].includes(error?.httpStatus)) await loadMall(mallPage.value)
   } finally {
     redeeming.value = 0
   }
@@ -225,7 +226,7 @@ onMounted(async () => {
         <input v-model.trim="delivery.recipientName" maxlength="50" placeholder="收货人" aria-label="收货人" />
         <input v-model.trim="delivery.recipientPhone" maxlength="11" type="tel" placeholder="手机号码" aria-label="手机号码" />
         <input v-model.trim="delivery.deliveryAddress" maxlength="255" placeholder="详细配送地址" aria-label="详细配送地址" />
-        <small>仅扣积分，免配送费。兑换订单及评价不再奖励积分。</small>
+        <small>商品使用积分兑换，配送费按单从钱包本金支付。兑换订单及评价不再奖励积分。</small>
       </section>
     <PointsMall
       :items="mall"

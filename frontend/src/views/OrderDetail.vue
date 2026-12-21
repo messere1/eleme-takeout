@@ -17,6 +17,10 @@ const router = useRouter()
 const orderId = Number(route.params.id)
 
 const detail = ref(null)
+const redeemedPoints = computed(() => (detail.value?.items ?? []).reduce(
+  (sum, item) => sum + Math.round(Number(item.subtotal) * 100), 0,
+))
+const deliveryFee = computed(() => (Math.round(Number(detail.value?.totalAmount) * 100) - redeemedPoints.value) / 100)
 const loadError = ref('')
 const refundAmount = ref('')
 const refundReason = ref('')
@@ -116,7 +120,7 @@ async function submitRefund() {
     <template v-if="detail">
       <header class="detail-head">
         <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
-        <p v-if="detail.orderType === 'POINTS_REDEMPTION'">积分兑换 · 已用 {{ Math.round(Number(detail.totalAmount) * 100) }} 积分。下方金额为结算价，退款按每元 100 分退回未过期积分，不退现金。</p>
+        <p v-if="detail.orderType === 'POINTS_REDEMPTION'">积分兑换 · 已用 {{ redeemedPoints }} 积分。合计含配送费 ¥{{ formatMoney(deliveryFee) }}。退款按比例退回有效积分和配送费本金。</p>
         <span data-testid="order-status" class="order-status">{{ detail.status }}</span>
       </header>
       <RouterLink

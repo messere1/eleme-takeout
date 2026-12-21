@@ -1,4 +1,5 @@
 <script setup>
+import MallSettlement from '@/components/points/MallSettlement.vue'
 // 管理端 · API 监控告警（契约 docs/api-v2.0.md §6；SRS FR-M01–M03、§7.4）。
 // 统计键 = HTTP 方法 + 路由模板；TPS 按 UTC 固定窗口聚合。规则作用在方法+路由+指标上，
 // 触发条件是单秒 TPS 严格大于阈值，冷却期内不重复通知。
@@ -257,6 +258,7 @@ onUnmounted(() => clearInterval(timer))
 
 <template>
   <AdminShell title="监控告警" subtitle="按方法+路由模板统计 TPS 与错误率；单秒 TPS 严格超阈值触发，冷却期内不重复">
+    <MallSettlement admin />
     <section class="admin-card">
       <div class="card-head">
         <h2>全站 TPS · 最近 60 秒</h2>

@@ -102,7 +102,7 @@ ORDER BY audit_id DESC;
 | Withdrawal | `id,status,amount,feeAmount,bonusDeducted,netAmount,ruleVersion,transactionId,createdAt,finishedAt`。状态 `PENDING/SUCCEEDED/FAILED`。终态前 `finishedAt` 可为空 |
 | WalletRule | `version,minRechargeAmount,bonusAmount,withdrawFeeBps,effectiveFrom,createdAt`。手续费基点 0–9999，奖励可为 0，激励门槛为正数。生效时间唯一，历史版本可查 |
 
-流水类型包括 `RECHARGE/BONUS/BONUS_FORFEIT/BONUS_RECOVERY/WITHDRAWAL/WITHDRAWAL_REVERSAL/ORDER_PAYMENT/SETTLEMENT_RELEASE/REFUND/REPAYMENT/INTEREST`。历史 `TRANSFER` 流水仍可查询。状态 `PENDING/SUCCEEDED/FAILED`，只有已提交的分录影响账本。平台通道使用对应平台清算钱包记账。
+流水类型包括 `RECHARGE/BONUS/BONUS_FORFEIT/BONUS_RECOVERY/WITHDRAWAL/WITHDRAWAL_REVERSAL/ORDER_PAYMENT/DELIVERY_FEE/DELIVERY_REFUND/SETTLEMENT_RELEASE/REFUND/REPAYMENT/INTEREST`。历史 `TRANSFER` 流水仍可查询。状态 `PENDING/SUCCEEDED/FAILED`，只有已提交的分录影响账本。平台通道使用对应平台清算钱包记账。
 
 ### 3.3 账务与异常
 
@@ -195,13 +195,20 @@ Content-Type: application/json
 | `GET /points/me/entries` | 顾客 | `type?,from?,to?,page?,size?` | Page of PointEntry |
 | `GET /points/me/lots` | 顾客 | `page?,size?` | Page of PointLot，按过期时间升序 |
 | `GET /points/mall/items` | 顾客 | `page?,size?` | Page of MallItem，可兑换商品 |
-| **K** `POST /points/mall/redemptions` | 顾客 | `itemId,quantity,pointsPrice,recipientName,recipientPhone,deliveryAddress` | Redemption |
+| **K** `POST /points/mall/redemptions` | 顾客 | `itemId,quantity,pointsPrice,deliveryFeeCents,recipientName,recipientPhone,deliveryAddress` | Redemption |
 | `GET /points/mall/redemptions` | 顾客 | `page?,size?` | Page of Redemption，仅本人 |
 | `GET /admin/point-rules` | 管理员 | `kind?,channel?,page?,size?` | Page of PointRule，含历史版本 |
 | **K** `POST /admin/point-rules` | 管理员 | PointRule 写入字段 | PointRule |
 | `PATCH /admin/point-rules/{ruleId}` | 管理员 | `enabled,expectedVersion` | PointRule，新版本即时生效，保留历史 |
 | `GET /merchant/points/products` | 商家 | `page?,size?` | 本商家商品 |
-| `PATCH /merchant/points/products/{id}` | 商家 | `enabled,pointsPrice,expectedVersion` | MallItem |
+| `PATCH /merchant/points/products/{id}` | 商家 | `enabled,pointsPrice?,expectedVersion,newPriceCents?,proportional?` | MallItem |
+| `GET /points/mall/items/{id}` | 顾客 | 商品 ID | MallItem |
+| `GET /points/mall/redemptions/{id}` | 顾客 | 订单 ID | Redemption |
+| `GET /merchant/points/products/{id}` | 商家 | 商品 ID | MallItem |
+| `GET /merchant/points/delivery` | 商家 | 无 | deliveryFeeCents |
+| `PATCH /merchant/points/delivery` | 商家 | deliveryFeeCents，非负整数分 | deliveryFeeCents |
+| `GET /merchant/points/settlements` | 商家 | 无 | 本店累计 orderCount,usedPoints,reversedPoints,platformNet,deliveryNet,frozen |
+| `GET /admin/points/settlements` | 管理员 | 无 | 全平台累计 orderCount,usedPoints,reversedPoints,platformNet,deliveryNet,frozen |
 | `GET /merchant/points/orders` | 商家 | `page?,size?` | 本商家兑换订单 |
 
 ### 5.2 字段与规则
@@ -211,8 +218,8 @@ Content-Type: application/json
 | PointEntry | `id,type,delta,balanceAfter,businessId,ruleVersion,createdAt`。类型 `EARN/SPEND/EXPIRE/RETURN/REVOKE/OFFSET`。数量为整数，`delta` 可正可负 |
 | PointLot | `id,sourceEntryId,grantedPoints,remainingPoints,expiresAt`。已用或已过期批次不计入可用积分 |
 | PointRule | `ruleId,version,kind,channel,enabled,effectiveFrom,effectiveTo,priority,config`。创建时由服务端生成 ID 和版本。同渠道有效期可重叠，由 `priority` 较大者优先，同优先级取较新版本 |
-| MallItem | `itemId,name,pointsPrice,stock,enabled,version`。名称 1–80 字符，积分单价正整数，库存非负整数 |
-| Redemption | `id,orderId,itemId,itemName,quantity,unitPoints,usedPoints,settlementAmount,status,refundStatus,createdAt`。status 跟随订单 |
+| MallItem | `itemId,name,pointsPrice,stock,enabled,version,price,deliveryFeeCents`。名称 1–80 字符，积分单价正整数，库存非负整数 |
+| Redemption | `id,orderId,itemId,itemName,quantity,unitPoints,usedPoints,settlementAmount,deliveryFeeCents,status,refundStatus,createdAt`。status 跟随订单 |
 
 - `kind=EARN` 时渠道为 `ORDER_COMPLETED/REVIEW_PUBLISHED/CAMPAIGN_COMPLETED`。配置字段 `fixedPoints,pointsPerYuan,validDays`，前两项非负整数，至少一项大于零，有效期 1–3650 天。订单按实付金额乘兑换比例向下取整，再加固定积分，评论和活动使用固定积分。活动可借助规则生效窗口和优先级调整。评论及活动来源仅由相应业务模块产生。
 - `kind=REDEEM` 时渠道为 `ORDER_CHECKOUT`。配置字段 `pointsPerYuan,maxDiscountBps`，转换比率为正整数，比例上限 0–9999。抵扣额按分向下取整且至少保留 0.01 元应付。请求积分超过限额或换算为零时返回 400，余额不足返回 409。商城消费以商城商品积分价为准。
@@ -226,7 +233,7 @@ Content-Type: application/json
 | `GET /points/me` | 适用公共错误 | 从未获得积分时返回 200，数量为 0，`nextExpiryAt=null` |
 | `GET /points/me/entries` | 400 `VALIDATION_ERROR`：流水类型、时间区间或分页非法 | 无流水返回空页 |
 | `GET /points/me/lots`、`GET /points/mall/items`、`GET /points/mall/redemptions` | 400 `VALIDATION_ERROR`：分页非法 | 无匹配项返回空页 |
-| `POST /points/mall/redemptions` | 400 `VALIDATION_ERROR`：商品 ID、数量或总积分计算超范围。404 `RESOURCE_NOT_FOUND`：商品不存在。409 `BUSINESS_CONFLICT`：商品已下架或库存不足。409 `INSUFFICIENT_POINTS`：有效积分不足 | 不扣库存、不扣积分、不生成兑换记录 |
+| `POST /points/mall/redemptions` | 400 `VALIDATION_ERROR`：商品 ID、数量或总积分计算超范围。404 `RESOURCE_NOT_FOUND`：商品不存在、下架或售罄。409 `BUSINESS_CONFLICT`：价格或配送费变化、库存不足。409 `INSUFFICIENT_FUNDS`：本金不足以支付配送费。409 `INSUFFICIENT_POINTS`：有效积分不足 | 不扣库存、不扣积分、不生成兑换记录 |
 | `GET /admin/point-rules` | 400 `VALIDATION_ERROR`：规则类型、渠道、组合或分页非法 | 无匹配规则返回空页 |
 | `POST /admin/point-rules` | 400 `VALIDATION_ERROR`：类型与渠道不匹配、起止范围非法、缺配置或比例及有效期超限 | 不创建规则 |
 | `PATCH /admin/point-rules/{ruleId}` | 400 `VALIDATION_ERROR`：开关或版本参数非法。404 `RESOURCE_NOT_FOUND`：规则不存在。409 `VERSION_CONFLICT`：版本过期 | 规则版本及当前生效状态不变 |

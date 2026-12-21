@@ -18,7 +18,7 @@ async function setup() {
   api.listMetrics.mockResolvedValue({ items: [], totalPages: 0 })
   api.listAlertRules.mockResolvedValue({ items: [rule], totalPages: 1 })
   api.listAlertEvents.mockResolvedValue({ items: [], totalPages: 0 })
-  wrapper = mount(AdminMonitor, { global: { stubs: { AdminShell: { template: '<main><slot /></main>' } } } })
+  wrapper = mount(AdminMonitor, { global: { stubs: { MallSettlement: true, AdminShell: { template: '<main><slot /></main>' } } } })
   await flushPromises()
 }
 

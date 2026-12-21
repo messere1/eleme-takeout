@@ -1,4 +1,6 @@
 <script setup>
+import MallSettlement from '@/components/points/MallSettlement.vue'
+const pointsEditors = new Map()
 import ProductPoints from '@/components/points/ProductPoints.vue'
 import { onMounted, reactive, ref } from 'vue'
 import {
@@ -116,6 +118,11 @@ async function savePrice(product) {
     const res = await updateProductPrice(product.id, price)
     product.price = res?.price ?? price
   } catch (error) {
+    if (error?.code === 'MALL_PRICE_REQUIRED' && pointsEditors.has(product.id)) {
+      const auto = window.confirm('该商品已同步上架积分商城。是否按售价变化比例自动调整兑换积分？确定自动调整，取消进入手动设置。')
+      await pointsEditors.get(product.id).reprice(price, auto)
+      return
+    }
     message.value = error?.message || '改价失败，请稍后重试'
   }
 }
@@ -196,6 +203,7 @@ onMounted(load)
 <template>
   <section class="console">
     <h2>商品管理</h2>
+    <MallSettlement />
     <p v-if="loadingShop">店铺加载中…</p>
     <p v-else-if="missingShop" class="console-missing">
       还没有店铺？<RouterLink to="/register">去注册开店</RouterLink>，或
@@ -242,7 +250,8 @@ onMounted(load)
               {{ productStatusText(product.status) }}
             </span>
             <span class="mgmt-stock-show">库存 {{ product.stock }}</span>
-              <ProductPoints :key="product.id" :product="product" />
+              <ProductPoints :ref="el => el ? pointsEditors.set(product.id, el) : pointsEditors.delete(product.id)"
+                @repriced="product.price = priceEdit[product.id] = $event" :key="product.id" :product="product" />
           </div>
 
           <div class="mgmt-actions">

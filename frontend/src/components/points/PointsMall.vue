@@ -45,6 +45,7 @@ function redeem(item) {
         <small>{{ item.shopName }}</small>
         <h4>{{ item.name }}</h4>
         <p class="mall-price">{{ formatInteger(item.pointsPrice) }} 积分</p>
+        <small>配送费 ¥{{ ((item.deliveryFeeCents ?? 0) / 100).toFixed(2) }} / 单</small>
         <p class="mall-stock">库存 {{ formatInteger(item.stock) }}<span v-if="!item.enabled"> · 已下架</span></p>
         <div class="mall-actions">
           <input

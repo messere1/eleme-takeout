@@ -57,8 +57,22 @@ public class WalletReconciliationService {
                   OR p.paid<(SELECT COALESCE(SUM(r.amount),0) FROM wallet_refunds r
                             WHERE r.order_id=p.order_id AND r.status<>'REJECTED')
                   OR NOT EXISTS (SELECT 1 FROM wallet_transactions t WHERE t.id=p.tx_id
-                                AND t.kind='ORDER_PAYMENT' AND t.amount=p.paid AND t.status='SUCCEEDED'))
+                                AND t.kind='ORDER_PAYMENT' AND t.amount=p.paid-COALESCE((SELECT delivery_fee FROM point_redemptions WHERE order_id=p.order_id),0) AND t.status='SUCCEEDED'))
                 """,owner)>0) issues.add("支付或累计退款异常");
+        if (sum("SELECT COUNT(*) FROM wallet_payments p JOIN orders o ON o.id=p.order_id "
+                +"JOIN point_redemptions r ON r.order_id=p.order_id WHERE "+party+"""
+                =? AND (p.paid<>r.total_points+r.delivery_fee
+                  OR r.total_points<>(SELECT COALESCE(SUM(a.used_points),0) FROM point_allocations a WHERE a.spend_entry_id=r.spend_id)
+                  OR p.refunded<>r.delivery_refunded+(SELECT COALESCE(SUM(a.returned_points),0)
+                     FROM point_allocations a WHERE a.spend_entry_id=r.spend_id)
+                  OR r.delivery_refunded<>(SELECT COALESCE(SUM(f.net),0) FROM wallet_refunds f
+                     WHERE f.order_id=p.order_id AND f.status='APPROVED')
+                  OR r.delivery_fee<>(SELECT COALESCE(SUM(t.amount),0) FROM wallet_transactions t
+                     WHERE t.kind='DELIVERY_FEE' AND t.status='SUCCEEDED' AND t.business_id=CAST(p.order_id AS VARCHAR(64)))
+                  OR r.delivery_refunded<>(SELECT COALESCE(SUM(t.amount),0) FROM wallet_transactions t
+                     JOIN wallet_refunds f ON t.business_id=CAST(f.id AS VARCHAR(64))
+                     WHERE t.kind='DELIVERY_REFUND' AND t.status='SUCCEEDED' AND f.order_id=p.order_id))
+                """,owner)>0) issues.add("积分兑换与商家结算不符");
         String report=String.join("、",issues);
         var now=timestamp(store.clock.instant());
         if (store.db.update("UPDATE wallet_checks SET issues=?,checked_at=? WHERE wallet_id=?",report,now,id)==0)

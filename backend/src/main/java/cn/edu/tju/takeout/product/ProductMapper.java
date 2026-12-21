@@ -10,6 +10,9 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface ProductMapper {
+    @Select("SELECT (points_enabled AND price != #{price}) FROM products WHERE id=#{id} FOR UPDATE")
+    boolean requiresMallRepricing(Long id, java.math.BigDecimal price);
+
     @Select("SELECT COUNT(*) FROM products WHERE category_id = #{categoryId} AND deleted = FALSE")
     int countByCategoryId(Long categoryId);
 

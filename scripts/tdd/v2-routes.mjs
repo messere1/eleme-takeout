@@ -6,7 +6,7 @@ const alert = {
   method: 'GET', route: '/api/v1/shops', metric: 'TPS', threshold: 10,
   cooldownSeconds: 60, channels: ['LOG'], enabled: true,
 }
-const mall = { name: 'TDD 兑换商品', pointsPrice: 100, stock: 5, enabled: true }
+const totals = 'orderCount,usedPoints,reversedPoints,platformNet,deliveryNet,frozen'
 const pointRule = {
   kind: 'EARN', channel: 'ORDER_COMPLETED', enabled: true, priority: 1,
   effectiveFrom: '2026-12-01T00:00:00Z', effectiveTo: '2027-01-01T00:00:00Z',
@@ -19,8 +19,8 @@ const walletFields = 'walletId,currency,status,principalBalance,refundReserve,av
 const walletRule = 'version,minRechargeAmount,bonusAmount,withdrawFeeBps,effectiveFrom,createdAt'
 const refund = 'refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,pointsRevoked,rewardRecoveredAmount,recoveryCredit,refundTransactionId,createdAt,handledAt'
 const rule = 'ruleId,version,kind,channel,enabled,effectiveFrom,effectiveTo,priority,config'
-const item = 'itemId,name,pointsPrice,stock,enabled,version'
-const redemption = 'id,itemId,itemName,quantity,usedPoints,status,createdAt'
+const item = 'itemId,name,pointsPrice,stock,enabled,version,price,deliveryFeeCents'
+const redemption = 'id,orderId,itemId,itemName,quantity,usedPoints,status,createdAt,deliveryFeeCents'
 const alertRule = 'ruleId,version,method,route,metric,threshold,cooldownSeconds,channels,enabled'
 const orderId = '2147483001'
 const missing = 'pdd-resource-not-found'
@@ -54,13 +54,23 @@ export const routes = [
   ['P02', 'GET', '/points/me/entries', [customer], 'id,type,delta,balanceAfter,businessId,ruleVersion,createdAt', { page: true, filters: { type: 'UNKNOWN' }, time: true }],
   ['P03', 'GET', '/points/me/lots', [customer], 'id,sourceEntryId,grantedPoints,remainingPoints,expiresAt', { page: true }],
   ['P04', 'GET', '/points/mall/items', [customer], item, { page: true }],
-  ['P05', 'POST', '/points/mall/redemptions', [customer], redemption, { key: true, missing: true, body: { itemId: missing, quantity: 1 }, invalid: { itemId: '', quantity: 0 } }],
+  ['P05', 'POST', '/points/mall/redemptions', [customer], redemption, { key: true, missing: true, body: { itemId: 2147483001, quantity: 1, pointsPrice: 1, deliveryFeeCents: 0, recipientName: '顾客', recipientPhone: '13900001234', deliveryAddress: '天津大学测试地址' }, invalid: { itemId: '', quantity: 0 } }],
   ['P06', 'GET', '/points/mall/redemptions', [customer], redemption, { page: true }],
   ['P07', 'GET', '/admin/point-rules', [admin], rule, { page: true, filters: { kind: 'UNKNOWN', channel: 'UNKNOWN' } }],
   ['P08', 'POST', '/admin/point-rules', [admin], rule, { key: true, body: pointRule, invalid: { kind: 'REDEEM', channel: 'UNKNOWN', effectiveTo: '2025-12-01T00:00:00Z', config: { fixedPoints: 1, pointsPerYuan: 1, validDays: 0 } } }],
   ['P09', 'PATCH', '/admin/point-rules/{ruleId}', [admin], rule, { missing: true, body: { enabled: false, expectedVersion: 1 }, invalid: { enabled: 'bad', expectedVersion: -1 } }],
-  ['P10', 'POST', '/admin/points/mall/items', [admin], item, { key: true, body: mall, invalid: { name: 'x'.repeat(81), pointsPrice: 0, stock: -1, enabled: 'bad' } }],
-  ['P11', 'PATCH', '/admin/points/mall/items/{itemId}', [admin], item, { missing: true, body: { ...mall, expectedVersion: 1 }, invalid: { name: '', pointsPrice: 0, stock: -1, enabled: 'bad', expectedVersion: -1 } }],
+  ['P10', 'GET', '/merchant/points/products', [merchant], item, { page: true }],
+  ['P11', 'PATCH', '/merchant/points/products/{id}', [merchant], item, { missing: true, body: { enabled: true, pointsPrice: 100, expectedVersion: 0 }, invalid: { enabled: true, pointsPrice: 0, expectedVersion: -1 } }],
+  ['P12', 'GET', '/merchant/points/orders', [merchant], redemption, { page: true }],
+  ['P13', 'GET', '/points/mall/items/{id}', [customer], item, { missing: true }],
+  ['P14', 'GET', '/points/mall/redemptions/{id}', [customer], redemption, { missing: true }],
+  ['P15', 'GET', '/merchant/points/products/{id}', [merchant], item, { missing: true }],
+  ['P16', 'GET', '/merchant/points/delivery', [merchant], 'deliveryFeeCents'],
+  ['P17', 'PATCH', '/merchant/points/delivery', [merchant], 'deliveryFeeCents', { body: { deliveryFeeCents: 0 }, invalid: { deliveryFeeCents: -1 } }],
+  ['P18', 'GET', '/merchant/points/settlements', [merchant], totals],
+  ['P19', 'GET', '/admin/points/settlements', [admin], totals],
+  ['M07', 'GET', '/admin/api-alert-options', [admin], 'routes,metrics,channels'],
+  ['M08', 'GET', '/admin/api-metrics/live', [admin], 'end,tps,requests,clientErrors,serverErrors'],
   ['M01', 'GET', '/admin/api-metrics', [admin], 'method,route,bucketStart,bucketSeconds,requestCount,clientErrorCount,serverErrorCount,avgTps,peakTps', { page: true, time: true, filters: { method: 'UNKNOWN', route: '/missing-route', bucketSeconds: 2 } }],
   ['M02', 'GET', '/admin/api-alert-rules', [admin], alertRule, { page: true }],
   ['M03', 'POST', '/admin/api-alert-rules', [admin], alertRule, { key: true, body: alert, invalid: { method: 'UNKNOWN', route: '/missing-route', metric: 'UNKNOWN', threshold: 0, cooldownSeconds: 86401, channels: [], enabled: 'bad' } }],
@@ -70,5 +80,5 @@ export const routes = [
 ].map(([id, method, path, roles, fields, options = {}]) => ({ id, method, path, roles, fields: fields.split(','), ...options }))
 
 export function bindPath(path, ids = {}) {
-  return path.replace(/\{(\w+)}/g, (_, name) => encodeURIComponent(ids[name] ?? (name === 'orderId' ? orderId : missing)))
+  return path.replace(/\{(\w+)}/g, (_, name) => encodeURIComponent(ids[name] ?? (name === 'orderId' || name === 'id' ? orderId : missing)))
 }

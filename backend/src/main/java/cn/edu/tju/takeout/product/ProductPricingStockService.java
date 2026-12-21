@@ -13,8 +13,12 @@ public class ProductPricingStockService {
         this.access = access;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public ProductView updatePrice(Long merchantId, Long productId, ProductPriceRequest request) {
         Product product = access.requireProduct(merchantId, productId, "无权修改该商品");
+        if (products.requiresMallRepricing(productId, request.price()))
+            throw new BusinessException(org.springframework.http.HttpStatus.CONFLICT,"MALL_PRICE_REQUIRED",
+                    "请同步设置积分商城价格");
         product.updatePrice(request.price());
         products.updatePrice(product);
         return ProductView.from(product);

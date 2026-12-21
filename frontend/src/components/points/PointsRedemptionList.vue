@@ -17,6 +17,7 @@ defineProps({
       <li v-for="record in items" :key="record.id" :data-testid="`redemption-${record.id}`" class="entry-row">
         <div class="entry-main">
           <span class="entry-type">{{ record.itemName }} ×{{ record.quantity }}</span>
+          <small>配送费 ¥{{ ((record.deliveryFeeCents ?? 0) / 100).toFixed(2) }}</small>
           <span class="entry-delta minus">−{{ formatInteger(record.usedPoints) }}</span>
         </div>
         <div class="entry-meta">

@@ -54,6 +54,7 @@ public class PointMallController {
             if (!phone.matches("1[3-9][0-9]{9}") || qty > Integer.MAX_VALUE)
                 throw BusinessException.validation("手机号或数量不正确");
             return mall.redeem(actor.userId(), number(body,"itemId",1), (int) qty, number(body,"pointsPrice",1),
+                    body.has("deliveryFeeCents") ? number(body,"deliveryFeeCents",0) : 0,
                     new Delivery(text(body,"recipientName",50), phone, text(body,"deliveryAddress",255)));
         }));
     }
@@ -85,8 +86,28 @@ public class PointMallController {
             @RequestBody JsonNode body) {
         if (!body.path("enabled").isBoolean()) throw BusinessException.validation("请指定上架状态");
         return ApiResponse.success(mall.configure(actor.userId(), id, body.get("enabled").asBoolean(),
-                body.hasNonNull("pointsPrice") ? number(body,"pointsPrice",1) : null, number(body,"expectedVersion",0)));
+                body.hasNonNull("pointsPrice") ? number(body,"pointsPrice",1) : null, number(body,"expectedVersion",0),
+                body.has("newPriceCents") ? number(body,"newPriceCents",1) : null,
+                body.path("proportional").isBoolean() && body.path("proportional").booleanValue()));
     }
+
+    @GetMapping("/merchant/points/delivery")
+    public ApiResponse<?> fee(@AuthenticationPrincipal UserPrincipal actor) {
+        return ApiResponse.success(mall.fee(actor.userId(),null));
+    }
+
+    @PatchMapping("/merchant/points/delivery")
+    public ApiResponse<?> updateFee(@AuthenticationPrincipal UserPrincipal actor,@RequestBody JsonNode body) {
+        return ApiResponse.success(mall.fee(actor.userId(),number(body,"deliveryFeeCents",0)));
+    }
+
+    @GetMapping("/merchant/points/settlements")
+    public ApiResponse<?> merchantTotals(@AuthenticationPrincipal UserPrincipal actor) {
+        return ApiResponse.success(mall.totals(actor.userId()));
+    }
+
+    @GetMapping("/admin/points/settlements")
+    public ApiResponse<?> totals() { return ApiResponse.success(mall.totals(null)); }
 
     @GetMapping("/merchant/points/orders")
     public ApiResponse<?> merchantOrders(@AuthenticationPrincipal UserPrincipal actor,

@@ -165,22 +165,35 @@ class WalletRefundService {
         if (completed) seller.refundSettledOrder(amount);
         else seller.unfreeze(amount);
         var change=points.adjustForRefund(new PointRefundService.RefundContext(user,order,refund,yuan(paid),yuan(amount)));
-        if (Boolean.TRUE.equals(store.db.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM point_redemptions WHERE order_id=?)", Boolean.class, order))) {
-            // 原付款人为平台，顾客仅恢复积分。已在其他退款中被追缴的优惠单独补差。
+        var mall=store.db.queryForList("SELECT total_points,delivery_refunded FROM point_redemptions WHERE order_id=?",order);
+        if (!mall.isEmpty()) {
+            // 和积分服务使用同一个累计向下取整规则。过期积分也不能折算成配送费现金。
+            var redemption=mall.get(0);
+            long cumulative=before+amount;
+            long pointShare=java.math.BigDecimal.valueOf(number(redemption,"total_points"))
+                    .multiply(java.math.BigDecimal.valueOf(cumulative))
+                    .divide(java.math.BigDecimal.valueOf(paid),0,java.math.RoundingMode.DOWN).longValueExact();
+            long delivery=cumulative-pointShare-number(redemption,"delivery_refunded");
             store.save(seller);
-            String tx=store.record("REFUND",amount,seller.id,"PLATFORM",""+refund,(String)p.get("tx_id"));
-            store.postPrincipal(seller.id,tx,completed ? -amount : 0);
+            String tx=store.record("REFUND",amount-delivery,seller.id,"PLATFORM",""+refund,(String)p.get("tx_id"));
+            store.postPrincipal(seller.id,tx,completed ? -(amount-delivery) : 0);
+            if (delivery>0) {
+                buyer.credit(delivery,0);
+                String feeTx=store.record("DELIVERY_REFUND",delivery,seller.id,buyer.id,""+refund,tx);
+                store.postPrincipal(buyer.id,feeTx,delivery);
+                store.postPrincipal(seller.id,feeTx,completed ? -delivery : 0);
+                store.db.update("UPDATE point_redemptions SET delivery_refunded=delivery_refunded+? WHERE order_id=?",delivery,order);
+            }
             long compensation=cents(change.recoveryCredit());
             if (compensation>0) {
                 buyer.credit(compensation,0);
-                store.save(buyer);
                 String correction=store.record("REFUND",compensation,"PLATFORM",buyer.id,"credit-"+refund,tx);
                 store.postPrincipal(buyer.id,correction,compensation);
             }
+            if (delivery+compensation>0) store.save(buyer);
             store.db.update("UPDATE wallet_payments SET refunded=refunded+? WHERE order_id=?",amount,order);
-            store.db.update("UPDATE wallet_refunds SET net=0,compensation=?,returned_points=?,tx_id=? WHERE id=?",
-                    compensation,change.pointsReturned(),tx,refund);
+            store.db.update("UPDATE wallet_refunds SET net=?,compensation=?,returned_points=?,tx_id=? WHERE id=?",
+                    delivery,compensation,change.pointsReturned(),tx,refund);
             return;
         }
         credit.accrue(buyer);

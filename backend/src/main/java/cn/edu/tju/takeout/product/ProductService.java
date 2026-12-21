@@ -29,9 +29,13 @@ public class ProductService {
         return ProductView.from(product);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public ProductView update(Long merchantId, Long productId, ProductRequest request) {
         Product product = access.requireProduct(merchantId, productId, DENIED);
         requireShopCategory(product.getShopId(), request.categoryId());
+        if (products.requiresMallRepricing(productId, request.price()))
+            throw new BusinessException(org.springframework.http.HttpStatus.CONFLICT,"MALL_PRICE_REQUIRED",
+                    "请同步设置积分商城价格");
         product.update(request);
         products.update(product);
         return ProductView.from(product);

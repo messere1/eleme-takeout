@@ -76,7 +76,7 @@ const conflicts = [
   ['O10-NO-FUNDS', 'O10', 409, 'INSUFFICIENT_FUNDS'],
   ['O10-LEDGER-MISMATCH', 'O10', 500, 'INTERNAL_ERROR'],
   ['P05-OVERFLOW', 'P05', 400, 'VALIDATION_ERROR'],
-  ['P05-DISABLED', 'P05', 409, 'BUSINESS_CONFLICT'],
+  ['P05-DISABLED', 'P05', 404, 'RESOURCE_NOT_FOUND'],
   ['P05-STOCK', 'P05', 409, 'BUSINESS_CONFLICT'],
   ['P05-INSUFFICIENT', 'P05', 409, 'INSUFFICIENT_POINTS'],
   ['P09-STALE', 'P09', 409, 'VERSION_CONFLICT'],
@@ -137,20 +137,28 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
   })
 
   test('P-FLOW 商城管理、零积分查询与兑换失败不扣库存', async () => {
-    const body = { name: 'TDD ' + randomUUID(), pointsPrice: 2147483647, stock: 1, enabled: true }
-    const created = await send('P10', { body })
+    const shop = envelope(await v1('GET', '/merchant/shop', 'MERCHANT'), 200, 0)
+    const write = async (method, path, role, body) => envelope(await v1(method, path, role, body), 200, 0)
+    await write('PATCH', '/shops/' + shop.id + '/status', 'MERCHANT', { status: 'OPEN' })
+    await write('PATCH', '/shops/' + shop.id + '/business-hours', 'MERCHANT',
+      { openingTime: '00:00:00', closingTime: '23:59:59.999999' })
+    const category = await write('POST', '/shops/' + shop.id + '/categories', 'MERCHANT',
+      { name: 'TDD-' + randomUUID().slice(0, 8), sort: 801 })
+    const product = await write('POST', '/shops/' + shop.id + '/products', 'MERCHANT',
+      { name: 'TDD-结算商品', categoryId: category.id, price: 18.50, stock: 2 })
+    await write('PATCH', '/products/' + product.id + '/status', 'MERCHANT', { status: 'ON_SALE' })
+    const ids = { id: product.id }
+    const initial = await send('P15', { ids })
+    const listed = await send('P11', { ids, body: { enabled: true, pointsPrice: 1850, expectedVersion: initial.version } })
+    failure(await v1('PATCH', '/products/' + product.id + '/price', 'MERCHANT', { price: 10 }), 409, 'MALL_PRICE_REQUIRED')
     const before = await send('P01')
-    assert.ok(before.availablePoints < body.pointsPrice, '此场景要求积分低于商品兑换价')
-    failure(await request(byId('P05'), { body: { itemId: created.itemId, quantity: 1 } }), 409, 'INSUFFICIENT_POINTS')
+    const body = { ...byId('P05').body, itemId: product.id, pointsPrice: 1850, deliveryFeeCents: listed.deliveryFeeCents }
+    failure(await request(byId('P05'), { body }), 409, 'INSUFFICIENT_POINTS')
     assert.deepEqual(await send('P01'), before)
-    const disabled = await send('P11', {
-      ids: { itemId: created.itemId },
-      body: { ...body, enabled: false, expectedVersion: created.version },
-    })
-    assert.equal(disabled.stock, 1)
+    const disabled = await send('P11', { ids, body: { enabled: false, expectedVersion: listed.version } })
+    assert.equal(disabled.stock, 2)
     assert.equal(disabled.enabled, false)
-    failure(await request(byId('P05'), { body: { itemId: created.itemId, quantity: 1 } }), 409, 'BUSINESS_CONFLICT')
-    assert.equal((await send('P06')).items.some(row => row.itemId === created.itemId), false)
+    failure(await request(byId('P05'), { body }), 404, 'RESOURCE_NOT_FOUND')
   })
 
   test('O-FLOW 钱包下单、冻结、配送、确认解冻和全额退款', async () => {

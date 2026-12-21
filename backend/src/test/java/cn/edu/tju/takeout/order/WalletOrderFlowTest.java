@@ -506,6 +506,60 @@ class WalletOrderFlowTest {
                 .header("Idempotency-Key","confirm")).andExpect(status().isConflict());
     }
 
+    private int submitExchange(long customer, long unitPrice) throws Exception {
+        var body = Map.of("itemId",id,"pointsPrice",unitPrice,"quantity",1,
+                "recipientName","顾客","recipientPhone","13900001234","deliveryAddress","测试地址");
+        return mvc.perform(post("/api/v2/points/mall/redemptions")
+                .header("Authorization","Bearer "+jwt.issue(""+customer,"CUSTOMER"))
+                .header("Idempotency-Key",UUID.randomUUID().toString())
+                .contentType("application/json").content(json.writeValueAsBytes(body)))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void mallRejectsOverpricingAndStaleQuoteWithoutMovingFunds() throws Exception {
+        String path = "/api/v2/merchant/points/products/"+id;
+        mvc.perform(patch(path).header("Authorization","Bearer "+jwt.issue(""+id,"MERCHANT"))
+                .contentType("application/json").content(json.writeValueAsBytes(
+                        Map.of("enabled",true,"pointsPrice",10101,"expectedVersion",0))))
+                .andExpect(status().isBadRequest());
+        send(patch(path),Map.of("enabled",true,"pointsPrice",10100,"expectedVersion",0),"MERCHANT","limit");
+        send(patch(path),Map.of("enabled",true,"pointsPrice",80,"expectedVersion",1),"MERCHANT","price");
+        assertThat(submitExchange(id,10100)).isEqualTo(409);
+        assertThat(points.summary(id).availablePoints()).isEqualTo(100);
+        assertThat(balance("frozen","M")).isZero();
+        assertThat(db.queryForObject("SELECT stock FROM products WHERE id=?",Integer.class,id)).isEqualTo(4);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans={true,false})
+    void concurrentExchangesRespectLastUnitAndPointBalance(boolean twoCustomers) throws Exception {
+        long other=twoCustomers ? IDS.incrementAndGet() : id;
+        if (twoCustomers) {
+            db.update("INSERT INTO users(id,username,phone,password_hash,nickname,created_at) "
+                    + "VALUES(?,?,?,'test','customer',CURRENT_TIMESTAMP)",other,"u"+other,"13900"+other);
+            wallets.open("CUSTOMER",other);
+            points.grant(other,"seed:"+other,PointRule.Channel.ORDER_COMPLETED,clock.instant(),BigDecimal.valueOf(100));
+        }
+        int stock=twoCustomers ? 1 : 2;
+        db.update("UPDATE products SET stock=?,points_enabled=true,points_price=100 WHERE id=?",stock,id);
+        var barrier=new CyclicBarrier(2);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->{ barrier.await(10,TimeUnit.SECONDS); return submitExchange(id,100); });
+            var b=pool.submit(()->{ barrier.await(10,TimeUnit.SECONDS); return submitExchange(other,100); });
+            assertThat(java.util.List.of(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201,twoCustomers ? 404 : 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(db.queryForObject("SELECT stock FROM products WHERE id=?",Integer.class,id)).isEqualTo(stock-1);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM point_redemptions WHERE product_id=?",Long.class,id)).isOne();
+        assertThat(balance("frozen","M")).isEqualTo(100);
+        assertThat(points.summary(id).availablePoints()+points.summary(other).availablePoints())
+                .isEqualTo(twoCustomers ? 100 : 0);
+    }
+
     private JsonNode redeemProduct() throws Exception {
         String merchant = "/api/v2/merchant/points/products/" + id;
         send(patch(merchant), Map.of("pointsPrice",50,"enabled",true,"expectedVersion",0),"MERCHANT","config");
@@ -598,5 +652,124 @@ class WalletOrderFlowTest {
         assertThat(points.summary(id).availablePoints()).isEqualTo(100);
         assertThat(orders.findById(id).orElseThrow().getStatus()).isEqualTo("COMPLETED");
         assertThat(reviews.publish(id,id,3,"test").rating()).isEqualTo(3);
+    }
+
+    @Autowired cn.edu.tju.takeout.wallet.WalletReconciliationService reconciliation;
+
+    private JsonNode exchangeWithFee(int fee) throws Exception {
+        return send(post("/api/v2/points/mall/redemptions"),Map.of("itemId",id,"pointsPrice",100,
+                "quantity",1,"deliveryFeeCents",fee,"recipientName","顾客","recipientPhone","13900001234",
+                "deliveryAddress","测试收货地址"),"CUSTOMER","exchange");
+    }
+
+    @Test
+    void mallRepricingAndFeeRefundsReconcile() throws Exception {
+        db.update("UPDATE wallets SET opening_principal=principal WHERE id=?", "C"+id);
+        String path="/api/v2/merchant/points/products/"+id;
+        send(patch(path),Map.of("enabled",true,"pointsPrice",101,"expectedVersion",0),"MERCHANT","list");
+        var auto=send(patch(path),Map.of("enabled",true,"newPriceCents",5050,"proportional",true,
+                "expectedVersion",1),"MERCHANT","auto");
+        assertThat(auto.path("pointsPrice").asLong()).isEqualTo(51);
+        send(patch(path),Map.of("enabled",true,"pointsPrice",100,"newPriceCents",200,
+                "expectedVersion",2),"MERCHANT","manual");
+        send(patch("/api/v2/merchant/points/delivery"),Map.of("deliveryFeeCents",50),"MERCHANT","fee");
+        assertThat(submitExchange(id,100)).isEqualTo(409);
+        url="/api/v2/orders/"+exchangeWithFee(50).path("orderId").asLong();
+        assertThat(balance("principal","C")).isEqualTo(9950);
+        assertThat(balance("frozen","M")).isEqualTo(150);
+        assertThat(refund("0.75").path("pointsReturned").asLong()).isEqualTo(50);
+        assertThat(balance("principal","C")).isEqualTo(9975);
+        var totals=send(get("/api/v2/merchant/points/settlements"),Map.of(),"MERCHANT","totals");
+        assertThat(totals.path("platformNet").asText()).isEqualTo("0.50");
+        assertThat(totals.path("deliveryNet").asText()).isEqualTo("0.25");
+        refund("0.75");
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(balance("frozen","M")).isZero();
+        assertThat(reconciliation.check("C"+id)).isEmpty();
+        assertThat(reconciliation.check("M"+id)).isEmpty();
+    }
+
+    @Test
+    void insufficientDeliveryPrincipalRollsBackStockAndPoints() throws Exception {
+        db.update("UPDATE products SET points_enabled=true,points_price=100 WHERE id=?",id);
+        db.update("UPDATE shops SET redemption_fee=10001 WHERE id=?",id);
+        var body=Map.of("itemId",id,"pointsPrice",100,"quantity",1,"deliveryFeeCents",10001,
+                "recipientName","顾客","recipientPhone","13900001234","deliveryAddress","测试收货地址");
+        mvc.perform(post("/api/v2/points/mall/redemptions")
+                .header("Authorization","Bearer "+jwt.issue(""+id,"CUSTOMER"))
+                .header("Idempotency-Key","insufficient").contentType("application/json")
+                .content(json.writeValueAsBytes(body))).andExpect(status().isConflict());
+        assertThat(points.summary(id).availablePoints()).isEqualTo(100);
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(balance("frozen","M")).isZero();
+        assertThat(db.queryForObject("SELECT stock FROM products WHERE id=?",Integer.class,id)).isEqualTo(4);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Long.class,id)).isOne();
+    }
+
+    @Test
+    void feeAfterDeliveryReturnsLastCentAcrossRefunds() throws Exception {
+        db.update("UPDATE wallets SET opening_principal=principal WHERE id=?","C"+id);
+        db.update("UPDATE products SET points_enabled=true,points_price=100 WHERE id=?",id);
+        db.update("UPDATE shops SET redemption_fee=3 WHERE id=?",id);
+        long order=exchangeWithFee(3).path("orderId").asLong();
+        url="/api/v2/orders/"+order;
+        service.accept(id,order);
+        riders.claim(id,order);
+        riders.deliver(id,order);
+        postOrder("confirm",Map.of());
+        assertThat(balance("principal","M")).isEqualTo(103);
+        refund("0.01");
+        assertThat(balance("principal","C")).isEqualTo(9998);
+        refund("0.49");
+        refund("0.53");
+        assertThat(balance("principal","M")).isZero();
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(points.summary(id).availablePoints()).isEqualTo(100);
+        assertThat(reconciliation.check("C"+id)).isEmpty();
+        assertThat(reconciliation.check("M"+id)).isEmpty();
+    }
+
+    @Test
+    void sourceRefundThenMallRefundCompensatesOnce() throws Exception {
+        pay();
+        service.accept(id,id);
+        riders.claim(id,id);
+        riders.deliver(id,id);
+        postOrder("confirm",Map.of());
+        rewards.process(id);
+        db.update("UPDATE products SET points_enabled=true,points_price=100 WHERE id=?",id);
+        var exchange=exchangeWithFee(0);
+        assertThat(refund("100").path("walletRefundedAmount").asText()).isEqualTo("99.00");
+        url="/api/v2/orders/"+exchange.path("orderId").asLong();
+        assertThat(refund("1").path("recoveryCredit").asText()).isEqualTo("1.00");
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(points.summary(id).availablePoints()).isEqualTo(100);
+    }
+
+    @Test
+    void regularAndMallOrdersCompeteForLastUnit() throws Exception {
+        db.update("INSERT INTO cart_items(user_id,product_id,quantity) VALUES(?,?,1)",id,id);
+        db.update("UPDATE products SET stock=1,points_enabled=true,points_price=100 WHERE id=?",id);
+        var barrier=new CyclicBarrier(2);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var mall=pool.submit(()->{ barrier.await(10,TimeUnit.SECONDS); return submitExchange(id,100); });
+            var regular=pool.submit(()->{
+                barrier.await(10,TimeUnit.SECONDS);
+                try {
+                    service.create(id,new CreateOrderRequest(id,"顾客","13900001234","测试收货地址",false));
+                    return true;
+                } catch (BusinessException e) {
+                    assertThat(e.getMessage()).containsAnyOf("库存","售罄");
+                    return false;
+                }
+            });
+            boolean won=regular.get(20,TimeUnit.SECONDS);
+            assertThat(mall.get(20,TimeUnit.SECONDS)).isEqualTo(won ? 404 : 201);
+            assertThat(points.summary(id).availablePoints()).isEqualTo(won ? 100 : 0);
+            assertThat(db.queryForObject("SELECT stock FROM products WHERE id=?",Integer.class,id)).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }
