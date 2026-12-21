@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { acceptOrder, listMerchantOrders, listMerchantRefunds, decideMerchantRefund } from '@/api/order'
+import { formatMoney } from '@/utils/format'
 
 
 const STATUS_TEXT = {
@@ -21,10 +22,6 @@ const startTime = ref('')
 const endTime = ref('')
 const currentPage = ref(1)
 const totalPages = ref(1)
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
 
 function statusText(status) {
   return STATUS_TEXT[status] || status
@@ -131,7 +128,7 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
             <span class="order-no">{{ order.orderNo }}</span>
             <span class="order-status">{{ statusText(order.status) }}</span>
           </div>
-          <div class="order-amount">¥{{ fmt(order.totalAmount) }}</div>
+          <div class="order-amount">¥{{ formatMoney(order.totalAmount) }}</div>
           <div class="order-actions">
             <!-- 只看 status 不够：支付后 status 仍是 CREATED，必须同时看 paymentStatus -->
             <button
@@ -174,7 +171,7 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
     </footer>
 
     <h2>退款申请</h2><div v-if="!refunds.length" class="orders-empty">暂无退款申请</div>
-    <div v-for="r in refunds" :key="r.id" class="order-row"><span>订单 {{r.orderId}} · ¥{{fmt(r.amount)}} · {{r.reason}}</span><span>{{r.status}}</span><div v-if="r.status==='PENDING'"><button @click="decideRefund(r,'APPROVED')">批准</button><button @click="decideRefund(r,'REJECTED')">拒绝</button></div></div>
+    <div v-for="r in refunds" :key="r.id" class="order-row"><span>订单 {{r.orderId}} · ¥{{formatMoney(r.amount)}} · {{r.reason}}</span><span>{{r.status}}</span><div v-if="r.status==='PENDING'"><button @click="decideRefund(r,'APPROVED')">批准</button><button @click="decideRefund(r,'REJECTED')">拒绝</button></div></div>
   </section>
 </template>
 

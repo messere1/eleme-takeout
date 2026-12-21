@@ -12,14 +12,19 @@ import {
   updateProductStock,
 } from '@/api/shop'
 import ImageUploader from '@/components/ImageUploader.vue'
-import { isPositiveMoney } from '@/utils/money'
+import { productStatusText } from '@/domain/shop'
+import {
+  validateNewProduct,
+  validateProductName,
+  validateProductPrice,
+  validateProductStock,
+} from '@/domain/product'
+import { formatMoney } from '@/utils/format'
 
 // 店铺以服务端为准：登录接口不返回 shopId，本地缓存在退出登录或 401 时会被清掉。
 const shopId = ref(null)
 const missingShop = ref(false)
 const loadingShop = ref(true)
-
-const STATUS_TEXT = { ON_SALE: '在售', OFF_SALE: '已下架' }
 
 const products = ref([])
 const categories = ref([])
@@ -35,10 +40,6 @@ const imgSrc = reactive({})
 const productPage = ref(1)
 const productTotalPages = ref(1)
 const form = reactive({ categoryId: '', name: '', price: '', stock: '' })
-
-function fmt(value) {
-  return (Number(value) || 0).toFixed(2)
-}
 
 async function load(page = 1) {
   try {
@@ -81,8 +82,9 @@ async function load(page = 1) {
 async function saveProduct(product) {
   message.value = ''
   const name = (nameEdit[product.id] || '').trim()
-  if (!name) {
-    message.value = '请输入商品名称'
+  const nameError = validateProductName(name)
+  if (nameError) {
+    message.value = nameError
     return
   }
   try {
@@ -104,8 +106,9 @@ async function savePrice(product) {
   message.value = ''
   // Number() 会放过 1.234、1e-7 这类写法，所以先按金额格式判一次。
   const raw = String(priceEdit[product.id] ?? '').trim()
-  if (!isPositiveMoney(raw)) {
-    message.value = '价格需为 0.01～99999999.99 且最多两位小数'
+  const priceError = validateProductPrice(raw)
+  if (priceError) {
+    message.value = priceError
     return
   }
   const price = Number(raw)
@@ -131,8 +134,9 @@ async function toggleStatus(product) {
 async function saveStock(product) {
   message.value = ''
   const stock = Number(stockEdit[product.id])
-  if (!Number.isInteger(stock) || stock < 0) {
-    message.value = '库存需为非负整数'
+  const stockError = validateProductStock(stock)
+  if (stockError) {
+    message.value = stockError
     return
   }
   try {
@@ -155,27 +159,16 @@ async function removeProduct(product) {
 
 async function createNew() {
   message.value = ''
+  const reason = validateNewProduct(form)
+  if (reason) {
+    message.value = reason
+    return
+  }
   const name = form.name.trim()
   const stock = Number(form.stock)
   const categoryId = Number(form.categoryId)
-  if (!form.categoryId) {
-    message.value = '请选择分类'
-    return
-  }
-  if (!name) {
-    message.value = '请输入商品名称'
-    return
-  }
   // 同上，先按金额格式判。
-  if (!isPositiveMoney(form.price)) {
-    message.value = '价格需为 0.01～99999999.99 且最多两位小数'
-    return
-  }
   const price = Number(String(form.price).trim())
-  if (!Number.isInteger(stock) || stock < 0) {
-    message.value = '库存需为非负整数'
-    return
-  }
   creating.value = true
   try {
     const created = await createProduct(shopId.value, {
@@ -244,9 +237,9 @@ onMounted(load)
               <button class="link-btn" @click="editingNameId = null">取消</button>
             </template>
             <strong v-else>{{ product.name }}</strong>
-            <span class="mgmt-price">¥{{ fmt(product.price) }}</span>
+            <span class="mgmt-price">¥{{ formatMoney(product.price) }}</span>
             <span class="mgmt-status" :class="{ off: product.status !== 'ON_SALE' }">
-              {{ STATUS_TEXT[product.status] || product.status }}
+              {{ productStatusText(product.status) }}
             </span>
             <span class="mgmt-stock-show">库存 {{ product.stock }}</span>
           </div>

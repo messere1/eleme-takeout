@@ -7,6 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/api/order', () => ({ getOrder: vi.fn(), payOrder: vi.fn() }))
 vi.mock('@/api/wallet', () => ({ readWallet: vi.fn(), writeWallet: vi.fn() }))
 import { readWallet, writeWallet } from '@/api/wallet'
+vi.mock('@/api/v2/coupons', () => ({
+  listCoupons: vi.fn(() => Promise.resolve({ items: [] })),
+  useCoupon: vi.fn(() => Promise.resolve({})),
+  pickUsable: (list) => list || [],
+  discountOf: () => 0,
+}))
 
 import { getOrder, payOrder } from '@/api/order'
 import { mountView } from '@/test/mountView'

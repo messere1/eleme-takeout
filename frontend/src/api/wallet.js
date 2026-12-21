@@ -1,7 +1,7 @@
 import { http } from '@/api/http'
 import { session } from '@/utils/session'
 
-const baseURL = '/api/v2'
+const baseURL = `${import.meta.env.BASE_URL}api/v2`
 const pending = new Map()
 let currentToken
 

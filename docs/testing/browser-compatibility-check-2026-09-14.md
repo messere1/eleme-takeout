@@ -2,7 +2,7 @@
 
 ## 范围与环境
 
-- 基线：SRS V2.0 的 NFR-007 与 `docs/api-contract-v2.md` 的页面视口约定；前端 Vite、本地后端及 PostgreSQL 16 演示数据均已启动。
+- 基线：SRS V2.0 的 NFR-007 与 `docs/api/api-contract-v2.md` 的页面视口约定；前端 Vite、本地后端及 PostgreSQL 16 演示数据均已启动。
 - 实测浏览器：Codex 应用内浏览器。它不能代表 Chrome、Edge 或 Firefox 的兼容性结论。本机仅发现 Edge 可执行文件，但本次未在 Edge 中完成可控视口验收；Chrome 和 Firefox 未安装。
 - 检查方法：打开实际页面，核对加载结果与控制台，并比较 `document.documentElement.scrollWidth` 和 `window.innerWidth`；管理员表格另检查末列操作按钮的位置。横向溢出判定为前者大于后者。
 - 浏览器会话使用本地演示账号；未进行新增、修改或删除业务数据的操作。临时测试页已关闭，视口已恢复。

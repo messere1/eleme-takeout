@@ -2,7 +2,13 @@
 
 天津大学软件学院软件工程（系列）综合实践项目的前端仓库。项目参考“饿了么”核心业务流程，采用前后端分离架构完成一个轻量级外卖服务平台。
 
-> 当前状态：全部页面实现完成，253 项测试全部通过（2026-09-15，`main` 分支）。测试约定见 [TESTING.md](TESTING.md)。
+> 当前状态：全部页面实现完成，322 项测试全部通过（2026-12-14，`main` 分支）。测试约定见 [TESTING.md](TESTING.md)。
+
+## 本地联调
+
+默认 `npm run dev` 将 V1、V2 请求转到本地 8080 端口的后端。顾客和商家分别从 `/wallet`、`/merchant/wallet` 访问钱包，管理端使用 `/admin/wallet`。
+
+如需演示 main 的模拟页面，先运行 `npm run mock`，另开终端使用 `VITE_USE_V2_MOCK=true npm run dev`。此模式将 V2 请求代理到 8090，模拟钱包功能与真实后端有所不同。实际钱包和结算规则见 [后端接口契约](../docs/v2.0/api-v2.0.md)。
 
 ## 课程信息
 
@@ -44,11 +50,14 @@ npm test         # 全量测试
 
 ## 架构约定
 
-- 按页面、公共组件、路由、状态和 API 模块组织代码。
+- 按页面、公共组件、路由、状态和 API 模块组织代码；页面只做编排，不内联业务规则。
+- 分层：`views`（页面编排）→ `components`（纯展示组件）→ `composables`（可复用有状态逻辑）→ `domain`（纯业务规则）→ `utils`（格式化/校验/滚动等工具）；`api` 负责后端接口封装。
+- 大页面拆分为子组件与 composable：顶栏/底部导航、首页热搜/活动区/品类条/筛选条/店铺卡片、店铺头图/点菜区/菜品卡片/订单面板、订单卡片、钱包面板、积分页签等；首页筛选排序、订单页签、钱包操作、角色导航、路由权限均采用策略表或配置表扩展。
 - 统一封装 Axios 请求、响应拦截和错误处理。
 - 后端接口统一使用 `/api/v1` 前缀。
 - 分页、过滤和排序参数通过 Query 参数传递。
 - 以统一响应结构 `code`、`msg`、`data` 对接后端。
+- 重构说明与设计模式落点见 [前端模块重构说明](../docs/design/frontend-refactoring.md)。
 
 ## TDD 与提交规范
 
@@ -75,8 +84,8 @@ npm test         # 全量测试
 
 - [项目总览](../README.md)
 - [后端说明](../backend/README.md)
-- [API 接口文档 V2](../docs/api-contract-v2.md)
-- [店铺推荐算法说明](../docs/recommendation.md)
+- [API 接口文档 V2](../docs/api/api-contract-v2.md)
+- [店铺推荐算法说明](../docs/design/recommendation.md)
 - [前端测试约定](TESTING.md)
 
 ## 需求依据
