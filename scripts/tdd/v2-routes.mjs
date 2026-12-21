@@ -14,7 +14,8 @@ const pointRule = {
 }
 const withdrawal = 'id,status,amount,feeAmount,bonusDeducted,netAmount,ruleVersion,transactionId,createdAt,finishedAt'
 const transaction = 'id,type,status,amount,currency,fromWalletId,toWalletId,businessId,relatedTransactionId,createdAt'
-const walletFields = 'walletId,currency,status,availableAmount,withdrawableAmount,frozenAmount,bonusBalance,creditLimit,creditUsed,interestDue,nextDueAt,version'
+const debtFields = 'orderId,originalPrincipal,dueAt,status,outstandingPrincipal,interestDue,totalRepaymentAmount,dailyInterestBps,creditIncrease'
+const walletFields = 'walletId,currency,status,principalBalance,refundReserve,availableAmount,withdrawableAmount,frozenAmount,bonusBalance,creditLimit,creditUsed,interestDue,nextDueAt,vip,graceDays,dailyInterestBps,baseCreditLimit,creditReward,availableCredit,overduePrincipal,overdueAmount,unexpiredPrincipal,totalRepaymentAmount,version'
 const walletRule = 'version,minRechargeAmount,bonusAmount,withdrawFeeBps,effectiveFrom,createdAt'
 const refund = 'refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,pointsRevoked,rewardRecoveredAmount,recoveryCredit,refundTransactionId,createdAt,handledAt'
 const rule = 'ruleId,version,kind,channel,enabled,effectiveFrom,effectiveTo,priority,config'
@@ -32,13 +33,14 @@ export const routes = [
   ['W04', 'POST', '/wallets/me/recharges', wallet, 'id,status,amount,bonusAmount,creditedAmount,ruleVersion,transactionId,createdAt', { key: true, body: money, invalid: { channel: 'UNKNOWN' } }],
   ['W05', 'POST', '/wallets/me/withdrawals', wallet, withdrawal, { key: true, body: money, invalid: { channel: 'UNKNOWN' } }],
   ['W06', 'GET', '/wallets/me/withdrawals/{withdrawalId}', wallet, withdrawal, { missing: true }],
-  ['W07', 'POST', '/wallets/me/transfers', wallet, transaction, { key: true, missing: true, body: { recipientWalletId: missing, amount: '1.00' } }],
-  ['W08', 'POST', '/wallets/me/repayments', wallet, 'transactionId,interestPaid,principalPaid,wallet', { key: true, body: { amount: '1.00' } }],
+  ['W08', 'POST', '/wallets/me/repayments', wallet, 'transactionId,interestPaid,principalPaid,creditIncrease,wallet', { key: true, body: { amount: '1.00' } }],
   ['W09', 'GET', '/admin/wallet-rules', [admin], walletRule, { page: true }],
   ['W10', 'POST', '/admin/wallet-rules', [admin], walletRule, { key: true, body: { minRechargeAmount: '1000.00', bonusAmount: '100.00', withdrawFeeBps: 1000, effectiveFrom: '2026-12-01T00:00:00Z' }, invalid: { minRechargeAmount: '0.00', bonusAmount: '-1.00', withdrawFeeBps: 10000, effectiveFrom: 'bad-time' } }],
-  ['W11', 'PATCH', '/admin/wallets/{walletId}/credit-policy', [admin], 'vip,creditLimit,graceDays,dailyInterestBps,version', { missing: true, body: { vip: true, creditLimit: '100.00', graceDays: 7, dailyInterestBps: 50, expectedVersion: 1 }, invalid: { vip: 'bad', creditLimit: '-1.00', graceDays: 0, dailyInterestBps: 1001, expectedVersion: -1 } }],
+  ['W11', 'PATCH', '/admin/wallets/{walletId}/credit-policy', [admin], 'vip,creditLimit,creditReward,totalCreditLimit,graceDays,dailyInterestBps,version', { missing: true, body: { vip: true, creditLimit: '100.00', graceDays: 7, dailyInterestBps: 50, expectedVersion: 1 }, invalid: { vip: 'bad', creditLimit: '-1.00', graceDays: 0, dailyInterestBps: 1001, expectedVersion: -1 } }],
   ['W12', 'PATCH', '/admin/wallets/{walletId}/status', [admin], walletFields, { missing: true, body: { status: 'RESTRICTED', reason: 'PDD', expectedVersion: 1 }, invalid: { status: 'UNKNOWN', reason: '', expectedVersion: -1 } }],
-  ['O01', 'POST', '/orders/{orderId}/checkout-quotes', [customer], 'quoteId,orderId,orderAmount,pointsToUse,pointsDiscount,payableAmount,ruleVersion,expiresAt', { key: true, missing: true, body: { pointsToUse: 0 }, invalid: { pointsToUse: -1 } }],
+  ['W13', 'GET', '/wallets/me/debts', wallet, debtFields, { page: true }],
+  ['W14', 'GET', '/wallets/me/debts/{orderId}', wallet, debtFields, { missing: true }],
+  ['O01', 'POST', '/orders/{orderId}/checkout-quotes', [customer], 'quoteId,orderId,orderAmount,pointsToUse,pointsDiscount,payableAmount,bonusLimit,ruleVersion,expiresAt', { key: true, missing: true, body: { pointsToUse: 0 }, invalid: { pointsToUse: -1 } }],
   ['O02', 'POST', '/orders/{orderId}/payments', [customer], 'paymentId,orderId,orderStatus,paymentStatus,orderAmount,pointsUsed,pointsDiscount,paidAmount,walletTransactionId,paidAt', { key: true, missing: true, body: { quoteId: missing, method: 'WALLET' }, invalid: { quoteId: '', method: 'UNKNOWN' } }],
   ['O03', 'POST', '/orders/{orderId}/confirm', [customer], 'orderId,status,settlementTransactionId,pointsEventId', { key: true, missing: true }],
   ['O04', 'POST', '/orders/{orderId}/refunds', [customer], refund, { key: true, missing: true, body: { amount: '1.00', reason: '漏放商品' }, invalid: { reason: '', evidenceUrls: ['a', 'b', 'c', 'd'] } }],
@@ -64,6 +66,7 @@ export const routes = [
   ['M03', 'POST', '/admin/api-alert-rules', [admin], alertRule, { key: true, body: alert, invalid: { method: 'UNKNOWN', route: '/missing-route', metric: 'UNKNOWN', threshold: 0, cooldownSeconds: 86401, channels: [], enabled: 'bad' } }],
   ['M04', 'PATCH', '/admin/api-alert-rules/{ruleId}', [admin], alertRule, { missing: true, body: { ...alert, expectedVersion: 1 }, invalid: { metric: 'UNKNOWN', expectedVersion: -1 } }],
   ['M05', 'GET', '/admin/api-alert-events', [admin], 'eventId,ruleId,method,route,metric,observedValue,threshold,triggeredAt,deliveries', { page: true, time: true, filters: { ruleId: '' } }],
+  ['M06', 'GET', '/admin/wallet-alerts', [admin], 'walletId,role,ownerId,issues,principal,debtLimit,deadline,suspended', { page: true }],
 ].map(([id, method, path, roles, fields, options = {}]) => ({ id, method, path, roles, fields: fields.split(','), ...options }))
 
 export function bindPath(path, ids = {}) {

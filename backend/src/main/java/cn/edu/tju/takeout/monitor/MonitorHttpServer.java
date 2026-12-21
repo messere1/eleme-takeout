@@ -24,6 +24,10 @@ class MonitorHttpServer {
     private final Clock clock;
     private final int port;
     private HttpServer server;
+    private WalletMonitor wallets;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureWalletMonitor(WalletMonitor wallets) { this.wallets=wallets; }
 
     MonitorHttpServer(ApiMetrics metrics, JwtService jwt, AccountStatusService accounts, Clock clock,
                       @Value("${monitor.http.port:8888}") int port) {
@@ -111,7 +115,21 @@ class MonitorHttpServer {
             html.append("'/></svg></td><td>").append(peak).append("</td><td>").append(sum.total())
                     .append("</td><td>").append(sum.client()).append("</td><td>").append(sum.server()).append("</td></tr>");
         }
-        return html.append("</table>").toString();
+        html.append("</table>");
+        if (wallets!=null) {
+            var report=wallets.report(new cn.edu.tju.takeout.common.PageRequest(1,20));
+            html.append("<h2>钱包告警（").append(report.get("total")).append("）</h2>");
+            for (Object item:(java.util.List<?>)report.get("items")) {
+                WalletMonitor.Alert alert=(WalletMonitor.Alert)item;
+                html.append("<p>").append(HtmlUtils.htmlEscape(alert.role())).append(" #").append(alert.ownerId());
+                if (alert.deadline()!=null)
+                    html.append(alert.suspended()?" 已暂停新单":" 欠款超限").append("，本金 ").append(alert.principal())
+                        .append("，限额 ").append(alert.debtLimit()).append("，补足期限 ").append(alert.deadline());
+                if (alert.issues()!=null) html.append(" ").append(HtmlUtils.htmlEscape(alert.issues()));
+                html.append("</p>");
+            }
+        }
+        return html.toString();
     }
 
     private void respond(HttpExchange exchange, int status, String content) throws IOException {

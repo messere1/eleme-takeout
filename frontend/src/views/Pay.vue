@@ -11,6 +11,17 @@ const quoting = ref(false)
 const walletMode = computed(() => order.value?.settlementMode === 'WALLET')
 const stale = computed(() => !quote.value || Date.parse(quote.value.expiresAt) <= now.value)
 
+const cents = value => Math.round(Number(value) * 100)
+const funding = computed(() => {
+  if (!wallet.value || stale.value || quote.value.bonusLimit == null) return null
+  const limit = cents(quote.value.bonusLimit)
+  const bonus = cents(wallet.value.bonusBalance) >= limit ? limit : 0
+  const remainder = cents(quote.value.payableAmount) - bonus
+  const principal = Math.min(remainder, cents(wallet.value.withdrawableAmount))
+  const credit = Math.min(remainder - principal, cents(wallet.value.availableCredit ?? 0))
+  return { bonus, principal, credit, shortfall: remainder - principal - credit }
+})
+
 async function refreshQuote() {
   quoting.value = true
   message.value = ''
@@ -93,7 +104,12 @@ async function pay() {
         </div>
         <template v-if="walletMode">
           <RouterLink to="/wallet">钱包余额 ¥{{ wallet?.availableAmount ?? "—" }} · 去充值</RouterLink>
-          <p v-if="wallet">已用授信 ¥{{ wallet.creditUsed }} / ¥{{ wallet.creditLimit }}，余额不足时自动使用可用授信。</p>
+          <p>赠金足够时抵扣积分优惠后应付金额的 45%，不足时本单不用赠金。差额优先使用本金。</p>
+          <template v-if="funding">
+            <p>预计使用赠金 ¥{{ fmt(funding.bonus / 100) }} · 本金 ¥{{ fmt(funding.principal / 100) }}</p>
+            <p v-if="funding.credit">将自动使用 VIP 授信 ¥{{ fmt(funding.credit / 100) }}</p>
+            <p v-if="funding.shortfall" role="alert">还差 ¥{{ fmt(funding.shortfall / 100) }}，请充值后重新计算。</p>
+          </template>
           <label>使用积分 <input type="number" min="0" v-model.number="points" :disabled="quoting || paying" @input="quote = null"></label>
           <button :disabled="quoting || paying" @click="refreshQuote">重新计算应付金额</button>
           <p v-if="quote && !stale">已抵扣 ¥{{ quote.pointsDiscount }} · 报价有效至 {{ new Date(quote.expiresAt).toLocaleTimeString() }}</p>
@@ -104,7 +120,7 @@ async function pay() {
           <template v-else>请在 15 分钟内完成支付，超时订单将自动取消并回补库存</template>
         </p>
       </div>
-      <button class="pay-btn" :disabled="paying || (walletMode && stale) || expired || order.status === 'CANCELLED'" data-testid="pay-submit" @click="pay">
+      <button class="pay-btn" :disabled="paying || (walletMode && (stale || funding?.shortfall > 0)) || expired || order.status === 'CANCELLED'" data-testid="pay-submit" @click="pay">
         {{ paying ? '支付中…' : '立即支付' }}
       </button>
     </template>

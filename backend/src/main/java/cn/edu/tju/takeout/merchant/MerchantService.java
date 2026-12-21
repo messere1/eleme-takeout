@@ -121,7 +121,12 @@ public class MerchantService {
     }
 
     @Transactional public void deleteMe(Long merchantId){
-        if (wallets != null) wallets.close("MERCHANT", merchantId);
+        deleteMe(merchantId,null);
+    }
+
+    @Transactional
+    public void deleteMe(Long merchantId, String forfeitBonus) {
+        if (wallets != null) wallets.close("MERCHANT", merchantId, forfeitBonus);
         if (merchantMapper.softDelete(merchantId)==0)throw new BusinessException(HttpStatus.NOT_FOUND,"RESOURCE_NOT_FOUND","商家不存在或已注销");
         shopMapper.closeByMerchantId(merchantId);
     }

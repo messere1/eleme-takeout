@@ -14,5 +14,11 @@ psql -v ON_ERROR_STOP=1 \
   -f database/migrations/20261219_points.sql \
   -f database/migrations/20261219_points_refunds.sql \
   -f database/migrations/20261219_reviews.sql \
-  -f database/migrations/20261219_wallet.sql
+  -f database/migrations/20261219_wallet.sql \
+  -f database/migrations/20261220_monitor.sql \
+  -f database/migrations/20261220_rule_audit.sql \
+  -f database/migrations/20261221_wallet_bonus_recoveries.sql \
+  -f database/migrations/20261221_wallet_credit.sql \
+  -f database/migrations/20261221_wallet_refund_window.sql \
+  -f database/migrations/20261222_wallet_controls.sql
 ```

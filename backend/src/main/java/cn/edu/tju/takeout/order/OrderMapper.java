@@ -11,6 +11,19 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface OrderMapper {
+    // 和支付、退款一样按钱包号排序。先锁再建单，避免注销后生成进行中订单。
+    @Select("""
+            SELECT status FROM wallets WHERE (owner_type='CUSTOMER' AND owner_id=#{userId})
+              OR (owner_type='MERCHANT' AND owner_id=#{merchantId}) ORDER BY id FOR UPDATE
+            """)
+    List<String> lockCheckoutWalletStatuses(long userId, long merchantId);
+
+    @Select("""
+            SELECT COUNT(*) FROM merchant_wallet_risk r JOIN wallets w ON r.wallet_id=w.id
+            WHERE w.owner_type='MERCHANT' AND w.owner_id=#{merchantId} AND r.suspend_at<=#{now}
+            """)
+    int suspendedForDebt(long merchantId,java.time.Instant now);
+
     // 旧版本已全额退款但仍处于履约状态的订单也不得继续推进。
     String NOT_FULLY_REFUNDED = """
              AND NOT EXISTS (SELECT 1 FROM wallet_payments p WHERE p.order_id=orders.id AND p.refunded=p.paid)

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import cn.edu.tju.takeout.auth.JwtService;
+import cn.edu.tju.takeout.wallet.WalletService;
 import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.points.PointRewardService;
 import cn.edu.tju.takeout.points.PointRule;
@@ -33,11 +34,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 独立库，HTTP 请求真实提交，覆盖 BEFORE_COMMIT 和幂等重放。
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:wallet_flow;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE")
+@SpringBootTest(properties = {"takeout.wallet.channel=PENDING", "spring.datasource.url=jdbc:h2:mem:wallet_flow;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE"})
 @AutoConfigureMockMvc
 class WalletOrderFlowTest {
     private static final AtomicLong IDS = new AtomicLong(930000);
     @Autowired JwtService jwt;
+    @Autowired WalletService wallets;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
@@ -105,6 +107,146 @@ class WalletOrderFlowTest {
         var first = send(patch(path),body,"MERCHANT","approve");
         assertThat(send(patch(path),body,"MERCHANT","approve")).isEqualTo(first);
         return first;
+    }
+
+    @Test
+    void newMerchantReservesRefundExposureUntilWindowExpires() throws Exception {
+        pay();
+        service.accept(id,id);
+        riders.claim(id,id);
+        riders.deliver(id,id);
+        postOrder("confirm",Map.of());
+        var wallet=send(get("/api/v2/wallets/me"),Map.of(),"MERCHANT","summary");
+        assertThat(wallet.path("refundReserve").asText()).isEqualTo("100.00");
+        assertThat(wallet.path("withdrawableAmount").asText()).isEqualTo("0.00");
+        mvc.perform(post("/api/v2/wallets/me/withdrawals").header("Authorization","Bearer "+jwt.issue(""+id,"MERCHANT"))
+                .header("Idempotency-Key","too-early").contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("amount","1","channel","SIMULATED"))))
+                .andExpect(status().isConflict());
+        expireWindow();
+        assertThat(send(get("/api/v2/wallets/me"),Map.of(),"MERCHANT","summary2")
+                .path("withdrawableAmount").asText()).isEqualTo("100.00");
+    }
+
+    private void completeAndWithdraw() throws Exception {
+        db.update("UPDATE merchants SET created_at=CURRENT_TIMESTAMP - INTERVAL '31' DAY WHERE id=?",id);
+        pay();
+        service.accept(id,id);
+        riders.claim(id,id);
+        riders.deliver(id,id);
+        postOrder("confirm",Map.of());
+        var withdrawal = send(post("/api/v2/wallets/me/withdrawals"),
+                Map.of("channel","SIMULATED","amount","100"),"MERCHANT","withdraw");
+        wallets.reconcile(withdrawal.path("id").asText(),true);
+        assertThat(balance("principal","M")).isZero();
+    }
+
+    private void expireWindow() {
+        assertThat(db.update("""
+                UPDATE wallet_transactions SET created_at=?
+                WHERE business_id=? AND kind='SETTLEMENT_RELEASE'
+                """,java.sql.Timestamp.from(clock.instant().minusSeconds(48*3600)),Long.toString(id))).isOne();
+    }
+
+    @Test
+    void merchantCannotCloseDuringWindowButCanAfterExpiry() throws Exception {
+        assertThatThrownBy(() -> wallets.close("MERCHANT",id)).hasMessageContaining("订单");
+        completeAndWithdraw();
+        assertThatThrownBy(() -> wallets.close("MERCHANT",id)).hasMessageContaining("48小时");
+        expireWindow();
+        mvc.perform(post(url+"/refunds").header("Authorization","Bearer "+jwt.issue(""+id,"CUSTOMER"))
+                .header("Idempotency-Key","late").contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("amount","1","reason","late"))))
+                .andExpect(status().isConflict());
+        wallets.close("MERCHANT",id);
+    }
+
+    @Test
+    void pendingRefundSurvivesDeadlineAndDebitsMerchantAfterWithdrawal() throws Exception {
+        completeAndWithdraw();
+        var request = postOrder("refunds",Map.of("amount","40","reason","test"));
+        expireWindow();
+        for (String role : java.util.List.of("CUSTOMER","MERCHANT"))
+            assertThatThrownBy(() -> wallets.close(role,id)).hasMessageContaining("待审退款");
+        send(patch("/api/v2/merchant/refunds/"+request.path("refundId").asText()),
+                Map.of("status","APPROVED"),"MERCHANT","late-review");
+        assertThat(balance("principal","M")).isEqualTo(-4000);
+        var risk=send(get("/api/v2/wallets/me"),Map.of(),"MERCHANT","risk").path("merchantRisk");
+        assertThat(risk.path("excess").asText()).isEqualTo("40.00");
+        assertThat(risk.path("suspended").asBoolean()).isFalse();
+        assertThat(orders.suspendedForDebt(id,clock.instant())).isZero();
+        assertThat(orders.suspendedForDebt(id,clock.instant().plusSeconds(15*86400))).isOne();
+        assertThat(send(get("/api/v2/admin/wallet-alerts"),Map.of(),"ADMIN","alerts").path("items").toString())
+                .contains("M"+id);
+        assertThat(balance("principal","C")).isEqualTo(4000);
+        assertThatThrownBy(() -> wallets.close("MERCHANT",id)).isInstanceOf(BusinessException.class);
+        send(post("/api/v2/wallets/me/recharges"),Map.of("channel","SIMULATED","amount","40"),
+                "MERCHANT","cover");
+        assertThat(orders.suspendedForDebt(id,clock.instant().plusSeconds(16*86400))).isZero();
+        wallets.close("MERCHANT",id);
+    }
+
+    @Test
+    void closingCustomerAndFilingRefundCannotBothSucceed() throws Exception {
+        completeAndWithdraw();
+        var barrier = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var close = pool.submit(() -> {
+                barrier.await(10,TimeUnit.SECONDS);
+                try {
+                    wallets.close("CUSTOMER",id);
+                    return true;
+                } catch (BusinessException e) {
+                    assertThat(e.getMessage()).contains("待审退款");
+                    return false;
+                }
+            });
+            var apply = pool.submit(() -> {
+                barrier.await(10,TimeUnit.SECONDS);
+                return mvc.perform(post(url+"/refunds").header("Authorization","Bearer "+jwt.issue(""+id,"CUSTOMER"))
+                        .header("Idempotency-Key","race").contentType("application/json")
+                        .content(json.writeValueAsBytes(Map.of("amount","1","reason","race"))))
+                        .andReturn().getResponse().getStatus();
+            });
+            boolean closed = close.get(30,TimeUnit.SECONDS);
+            assertThat(apply.get(30,TimeUnit.SECONDS)).isEqualTo(closed ? 409 : 201);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM wallet_refunds WHERE order_id=?",Long.class,id))
+                    .isEqualTo(closed ? 0L : 1L);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void neitherPartyCanTransferDirectlyEvenToTheOrderCounterparty() throws Exception {
+        for (String role : new String[]{"CUSTOMER", "MERCHANT"}) {
+            String target = ("CUSTOMER".equals(role) ? "M" : "C") + id;
+            mvc.perform(post("/api/v2/wallets/me/transfers")
+                    .header("Authorization", "Bearer " + jwt.issue("" + id, role))
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .contentType("application/json")
+                    .content(json.writeValueAsBytes(Map.of("amount","1.00","recipientWalletId",target))))
+                    .andExpect(status().isNotFound());
+        }
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(balance("principal","M")).isZero();
+    }
+
+    @Test
+    void paymentAndRefundUseOrderWalletsAndShareOneEntryPerOperation() throws Exception {
+        pay();
+        refund("100");
+        for (String kind : new String[]{"ORDER_PAYMENT", "REFUND"}) {
+            String from = ("ORDER_PAYMENT".equals(kind) ? "C" : "M") + id;
+            String to = ("ORDER_PAYMENT".equals(kind) ? "M" : "C") + id;
+            assertThat(db.queryForList("""
+                    SELECT amount FROM wallet_transactions
+                    WHERE kind=? AND sender=? AND recipient=? AND status='SUCCEEDED'
+                    """, Long.class, kind, from, to)).containsExactly(10000L);
+        }
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(balance("frozen","M")).isZero();
     }
 
     @Test
@@ -176,18 +318,136 @@ class WalletOrderFlowTest {
     }
 
     @Test
-    void mixedFundingReturnsEachSourceAcrossTwoApprovals() throws Exception {
-        db.update("UPDATE wallets SET principal=4800,vip=true,credit_limit=5000 WHERE id=?", "C"+id);
+    void concurrentWithdrawalsReserveOnlyOnceAndAnotherWalletCanStillWithdraw() throws Exception {
+        String path = "/api/v2/wallets/me/withdrawals";
+        var body = Map.of("channel","SIMULATED","amount","10.00");
+        var barrier = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> request = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return mvc.perform(post(path).header("Authorization","Bearer "+jwt.issue(""+id,"CUSTOMER"))
+                        .header("Idempotency-Key",UUID.randomUUID().toString())
+                        .contentType("application/json").content(json.writeValueAsBytes(body)))
+                        .andReturn().getResponse().getStatus();
+            };
+            var a = pool.submit(request);
+            var b = pool.submit(request);
+            assertThat(java.util.List.of(a.get(30,TimeUnit.SECONDS),b.get(30,TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201,409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(balance("frozen","C")).isEqualTo(1000);
+        assertThat(balance("principal","C")).isEqualTo(9000);
+        String pending = db.queryForObject("SELECT id FROM wallet_withdrawals WHERE wallet_id=? AND status='PENDING'",
+                String.class,"C"+id);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM wallet_transactions WHERE sender=? AND kind='WITHDRAWAL'",
+                Integer.class,"C"+id)).isEqualTo(1);
+        assertThat(send(get("/api/v2/wallets/me"),Map.of(),"CUSTOMER","summary")
+                .path("pendingWithdrawalId").asText()).isEqualTo(pending);
+        send(post("/api/v2/wallets/me/recharges"),body,"MERCHANT","fund");
+        send(post(path),body,"MERCHANT","merchant-withdraw");
+        wallets.reconcile(pending,true);
+        assertThat(send(get("/api/v2/wallets/me"),Map.of(),"CUSTOMER","summary")
+                .path("pendingWithdrawalId").isNull()).isTrue();
+        send(post(path),body,"CUSTOMER","next");
+    }
+
+    private String withdrawAfterSpendingBonus(String amount, String net) throws Exception {
+        db.update("UPDATE wallets SET principal=0 WHERE id=?", "C"+id);
+        db.update("UPDATE orders SET total_amount=100 WHERE id=?",id);
+        db.update("UPDATE order_items SET unit_price=100,subtotal=100 WHERE order_id=?",id);
         db.update("INSERT INTO wallet_rules(threshold_cents,bonus_cents,fee_bps,effective_at) "
-                + "VALUES(1000,200,0,CURRENT_TIMESTAMP - INTERVAL '1' SECOND)");
+                + "VALUES(100000,10000,0,CURRENT_TIMESTAMP)");
+        try {
+            send(post("/api/v2/wallets/me/recharges"),Map.of("channel","SIMULATED","amount","1000"),
+                    "CUSTOMER","recharge");
+            assertThat(balance("bonus","C")).isEqualTo(10000);
+            var quote = postOrder("checkout-quotes",Map.of("pointsToUse",0));
+            postOrder("payments",Map.of("method","WALLET","quoteId",quote.path("quoteId").asText()));
+            assertThat(quote.path("bonusLimit").asText()).isEqualTo("45.00");
+            assertThat(balance("principal","C")).isEqualTo(94500);
+            assertThat(balance("bonus","C")).isEqualTo(5500);
+            var result = send(post("/api/v2/wallets/me/withdrawals"),
+                    Map.of("channel","SIMULATED","amount",amount),"CUSTOMER","withdraw");
+            assertThat(result.path("netAmount").asText()).isEqualTo(net);
+            return result.path("id").asText();
+        } finally {
+            db.update("DELETE FROM wallet_rules WHERE threshold_cents=100000 AND effective_at> TIMESTAMP '2020-01-01 00:00:00'");
+        }
+    }
+
+    @Test
+    void realConsumptionExemptsWithdrawalAndFullRefundRechecksEligibility() throws Exception {
+        String withdrawal = withdrawAfterSpendingBonus("945","945.00");
+        wallets.reconcile(withdrawal,true);
+        wallets.reconcile(withdrawal,true);
+        assertThat(balance("principal","C")).isZero();
+        assertThat(balance("bonus","C")).isEqualTo(5500);
+        refund("50");
+        assertThat(balance("principal","C")).isEqualTo(2750);
+        assertThat(balance("bonus","C")).isEqualTo(7750);
+        refund("50");
+        assertThat(balance("principal","C")).isEqualTo(5500);
+        assertThat(balance("bonus","C")).isZero();
+        assertThat(db.queryForObject("SELECT reward_left FROM wallet_lots WHERE wallet_id=?",Long.class,"C"+id)).isZero();
+    }
+
+    @Test
+    void previouslyWithheldCashStillReturnsAsPrincipalForLegacyPayments() throws Exception {
+        String withdrawal=withdrawAfterSpendingBonus("750","750.00");
+        wallets.reconcile(withdrawal,true);
+        // 构造旧版提现，已从赠金收回55元、从本金扣回20元。
+        long lot=db.queryForObject("SELECT id FROM wallet_lots WHERE wallet_id=?",Long.class,"C"+id);
+        db.update("UPDATE wallet_payments SET bonus_group=NULL WHERE order_id=?",id);
+        db.update("UPDATE wallet_withdrawals SET deducted=7500,net=73000 WHERE id=?",withdrawal);
+        db.update("UPDATE wallet_lots SET reward_left=0 WHERE id=?",lot);
+        db.update("UPDATE wallets SET bonus=0 WHERE id=?","C"+id);
+        db.update("INSERT INTO wallet_reservations VALUES(?,?,75000,5500)",withdrawal,lot);
+        db.update("INSERT INTO wallet_bonus_recoveries(withdrawal_id,lot_id,order_id,amount) VALUES(?,?,?,2000)",
+                withdrawal,lot,id);
+        refund("15.55");
+        assertThat(balance("principal","C")).isEqualTo(21055);
+        refund("34.45");
+        assertThat(balance("bonus","C")).isEqualTo(250);
+        refund("50");
+        assertThat(balance("principal","C")).isEqualTo(27000);
+        assertThat(balance("bonus","C")).isEqualTo(2500);
+        assertThat(db.queryForObject("SELECT refunded FROM wallet_bonus_recoveries WHERE order_id=?",Long.class,id))
+                .isEqualTo(2000);
+    }
+
+    @Test
+    void pendingWithdrawalDefersApprovalAndFailedWithdrawalRestoresOrdinaryBonus() throws Exception {
+        String withdrawal = withdrawAfterSpendingBonus("945","945.00");
+        var row = postOrder("refunds", Map.of("amount","100","reason","test"));
+        var path = "/api/v2/merchant/refunds/"+row.path("refundId").asText();
+        var body = Map.of("status","APPROVED");
+        mvc.perform(patch(path).header("Authorization","Bearer "+jwt.issue(""+id,"MERCHANT"))
+                .header("Idempotency-Key","retry").contentType("application/json")
+                .content(json.writeValueAsBytes(body))).andExpect(status().isConflict());
+        assertThat(balance("frozen","M")).isEqualTo(10000);
+        assertThat(balance("bonus","C")).isEqualTo(5500);
+        wallets.reconcile(withdrawal,false);
+        send(patch(path),body,"MERCHANT","retry");
+        assertThat(balance("principal","C")).isEqualTo(100000);
+        assertThat(balance("bonus","C")).isEqualTo(10000);
+    }
+
+    @Test
+    void mixedFundingReturnsEachSourceAcrossTwoApprovals() throws Exception {
+        db.update("UPDATE wallets SET principal=500,vip=true,credit_limit=5000 WHERE id=?", "C"+id);
+        db.update("INSERT INTO wallet_rules(threshold_cents,bonus_cents,fee_bps,effective_at) "
+                + "VALUES(1000,4500,0,CURRENT_TIMESTAMP - INTERVAL '1' SECOND)");
         send(post("/api/v2/wallets/me/recharges"),Map.of("channel","SIMULATED","amount","10"),
                 "CUSTOMER","recharge");
         pay();
         assertThat(balance("used_credit","C")).isEqualTo(4000);
         refund("33.33");
         refund("66.67");
-        assertThat(balance("principal","C")).isEqualTo(5800);
-        assertThat(balance("bonus","C")).isEqualTo(200);
+        assertThat(balance("principal","C")).isEqualTo(1500);
+        assertThat(balance("bonus","C")).isEqualTo(4500);
         assertThat(balance("used_credit","C")).isZero();
         assertThat(points.summary(id).availablePoints()).isEqualTo(100);
     }

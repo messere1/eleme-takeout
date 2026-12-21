@@ -161,6 +161,7 @@ async function submitRefund() {
         <strong data-testid="order-total" class="order-total">¥{{ fmt(detail.totalAmount) }}</strong>
       </footer>
       <section v-if="detail.paymentStatus === 'PAID'" class="refund-box"><h3>申请退款</h3>
+        <p v-if="detail.settlementMode === 'WALLET'">确认收货后 48 小时内可申请退款，已提交的申请可在截止后继续审核。</p>
         <el-input
           v-model="refundAmount"
           type="text"

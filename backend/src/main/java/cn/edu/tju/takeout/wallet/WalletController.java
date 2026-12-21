@@ -34,6 +34,21 @@ public class WalletController {
         return ApiResponse.success(service.summary(actor));
     }
 
+    @GetMapping("/debts")
+    public ApiResponse<Object> debts(
+            @AuthenticationPrincipal UserPrincipal actor,
+            @RequestParam(defaultValue="1") int page,
+            @RequestParam(defaultValue="20") int size) {
+        return ApiResponse.success(service.debts(actor, new PageRequest(page, size)));
+    }
+
+    @GetMapping("/debts/{orderId}")
+    public ApiResponse<Object> debt(
+            @AuthenticationPrincipal UserPrincipal actor,
+            @PathVariable long orderId) {
+        return ApiResponse.success(service.debt(actor, orderId));
+    }
+
     @GetMapping("/transactions")
     public ApiResponse<Object> history(
             @AuthenticationPrincipal UserPrincipal actor,
@@ -77,16 +92,6 @@ public class WalletController {
             @AuthenticationPrincipal UserPrincipal actor,
             @PathVariable String id) {
         return ApiResponse.success(service.withdrawal(actor, id));
-    }
-
-    @PostMapping("/transfers")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<Object> transfer(
-            @AuthenticationPrincipal UserPrincipal actor,
-            @RequestHeader(value="Idempotency-Key", required=false) String key,
-            @RequestBody JsonNode body) {
-        return ApiResponse.success(commands.run(actor, "transfer", key,
-                body, () -> service.transfer(actor, body)));
     }
 
     @PostMapping("/repayments")

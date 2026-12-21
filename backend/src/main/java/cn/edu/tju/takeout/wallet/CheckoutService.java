@@ -56,7 +56,8 @@ class CheckoutService {
                 VALUES(?,?,?,?,?,?,?,?)
                 """,quote,orderId,amount,count,off,discount.ruleId(),discount.ruleVersion(),timestamp(end));
         return fields("quoteId",quote,"orderId",orderId,"orderAmount",money(amount),"pointsToUse",count,
-                "pointsDiscount",money(off),"payableAmount",money(amount-off),"ruleVersion",discount.ruleVersion(),"expiresAt",end);
+                "pointsDiscount",money(off),"payableAmount",money(amount-off),
+                "bonusLimit",money(VirtualWallet.bonusLimit(amount-off)),"ruleVersion",discount.ruleVersion(),"expiresAt",end);
     }
 
     Object pay(long user,long orderId,JsonNode body) {
@@ -66,9 +67,9 @@ class CheckoutService {
         deadline(order);
         var q=store.one("SELECT * FROM wallet_quotes WHERE id=?",quote);
         long merchant=number(store.one("SELECT merchant_id FROM shops WHERE id=?",order.getShopId()),"merchant_id");
-        var pair=store.pair(store.owner("CUSTOMER",user),store.owner("MERCHANT",merchant));
-        var buyer=pair.from();
-        var seller=pair.to();
+        var wallets = store.lockOrderWallets(user, merchant);
+        var buyer = wallets.customer();
+        var seller = wallets.merchant();
         seller.requireActive();
         long amount=cents(order.getTotalAmount()), off=number(q,"discount"), paid=amount-off;
         if (number(q,"order_id")!=orderId || amount!=number(q,"original") ||
@@ -87,9 +88,10 @@ class CheckoutService {
         store.save(seller);
         String tx=store.record("ORDER_PAYMENT",paid,buyer.id,seller.id,""+orderId,null);
         store.db.update("""
-                INSERT INTO wallet_payments(order_id,tx_id,merchant_id,paid,principal,bonus,credit,quote_id,points_entry)
-                VALUES(?,?,?,?,?,?,?,?,?)
-                """,orderId,tx,merchant,paid,split.cash(),split.reward(),split.credit(),quote,pointsEntry);
+                INSERT INTO wallet_payments(order_id,tx_id,merchant_id,paid,principal,bonus,credit,quote_id,points_entry,bonus_group)
+                VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,orderId,tx,merchant,paid,split.cash(),split.reward(),split.credit(),quote,pointsEntry,store.pool.current(buyer.id));
+        store.postPrincipal(buyer.id,tx,-split.cash());
         store.spendBonus(buyer.id,orderId,split.reward());
         return fields("paymentId",tx,"orderId",orderId,"orderStatus","CREATED","paymentStatus","PAID",
                 "orderAmount",money(amount),"pointsUsed",discount.pointsToUse(),"pointsDiscount",money(off),
@@ -114,6 +116,7 @@ class CheckoutService {
         if (orders.transitionStatus(orderId,"DELIVERED","COMPLETED")!=1) throw BusinessException.conflict("订单状态已变化");
         store.db.update("UPDATE wallet_payments SET released=? WHERE order_id=?",release,orderId);
         String tx=store.record("SETTLEMENT_RELEASE",release,seller.id,seller.id,""+orderId,(String)p.get("tx_id"));
+        store.postPrincipal(seller.id,tx,release);
         long event=rewards.append(user,orderId,yuan(paid),store.clock.instant());
         return fields("orderId",orderId,"status","COMPLETED","settlementTransactionId",tx,"pointsEventId",""+event);
     }

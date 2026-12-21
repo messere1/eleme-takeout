@@ -264,12 +264,13 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS settlement_mode VARCHAR(10) NOT NULL
 CREATE TABLE IF NOT EXISTS wallets (
  id VARCHAR(64) PRIMARY KEY, owner_type VARCHAR(12) NOT NULL, owner_id BIGINT NOT NULL,
  status VARCHAR(12) NOT NULL DEFAULT 'ACTIVE', version BIGINT NOT NULL DEFAULT 1,
- principal BIGINT NOT NULL DEFAULT 0 CHECK(principal>=0),
+ principal BIGINT NOT NULL DEFAULT 0,
+ CONSTRAINT wallets_principal_by_role CHECK(owner_type='MERCHANT' OR principal>=0),
  bonus BIGINT NOT NULL DEFAULT 0 CHECK(bonus>=0),
  frozen BIGINT NOT NULL DEFAULT 0 CHECK(frozen>=0),
  vip BOOLEAN NOT NULL DEFAULT FALSE, credit_limit BIGINT NOT NULL DEFAULT 0,
  used_credit BIGINT NOT NULL DEFAULT 0 CHECK(used_credit>=0 AND used_credit<=credit_limit),
- grace_days INT NOT NULL DEFAULT 7, daily_bps INT NOT NULL DEFAULT 0,
+ grace_days INT NOT NULL DEFAULT 30, daily_bps INT NOT NULL DEFAULT 0,
  UNIQUE(owner_type,owner_id)
 );
 INSERT INTO wallets(id,owner_type,owner_id)
@@ -409,3 +410,40 @@ CREATE TABLE IF NOT EXISTS admin_rule_audit (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS admin_rule_audit_target ON admin_rule_audit(rule_type, rule_id, audit_id);
+
+-- Amounts withheld from withdrawal proceeds for previously spent bonus, in cents.
+CREATE TABLE IF NOT EXISTS wallet_bonus_recoveries (
+ withdrawal_id VARCHAR(64) NOT NULL,
+ lot_id BIGINT NOT NULL,
+ order_id BIGINT NOT NULL,
+ amount BIGINT NOT NULL CHECK(amount>0),
+ refunded BIGINT NOT NULL DEFAULT 0 CHECK(refunded BETWEEN 0 AND amount),
+ PRIMARY KEY(withdrawal_id,lot_id,order_id),
+ FOREIGN KEY(withdrawal_id,lot_id) REFERENCES wallet_reservations(withdrawal_id,lot_id),
+ FOREIGN KEY(order_id,lot_id) REFERENCES wallet_bonus_spend(order_id,lot_id)
+);
+CREATE INDEX IF NOT EXISTS wallet_recovery_spend ON wallet_bonus_recoveries(lot_id,order_id);
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS credit_reward BIGINT NOT NULL DEFAULT 0 CHECK(credit_reward>=0 AND credit_reward<=credit_limit);
+ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS original_principal BIGINT NOT NULL;
+ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS reward_granted BIGINT NOT NULL DEFAULT 0 CHECK(reward_granted>=0);
+CREATE INDEX IF NOT EXISTS wallet_tx_release ON wallet_transactions(related_id,kind,created_at);
+CREATE INDEX IF NOT EXISTS wallet_payment_merchant ON wallet_payments(merchant_id,order_id);
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS opening_principal BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS wallet_principal_entries (
+ wallet_id VARCHAR(64) NOT NULL REFERENCES wallets(id), tx_id VARCHAR(64) NOT NULL REFERENCES wallet_transactions(id),
+ delta BIGINT NOT NULL, PRIMARY KEY(wallet_id,tx_id)
+);
+CREATE TABLE IF NOT EXISTS wallet_checks (
+ wallet_id VARCHAR(64) PRIMARY KEY REFERENCES wallets(id), checked_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ issues VARCHAR(512) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS merchant_wallet_risk (
+ wallet_id VARCHAR(64) PRIMARY KEY REFERENCES wallets(id), cycle_start TIMESTAMP WITH TIME ZONE NOT NULL,
+ debt_limit BIGINT NOT NULL CHECK(debt_limit>=0), breached_at TIMESTAMP WITH TIME ZONE,
+ suspend_at TIMESTAMP WITH TIME ZONE
+);
+ALTER TABLE wallet_lots ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
+ALTER TABLE wallet_payments ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
+ALTER TABLE wallet_withdrawals ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
+CREATE INDEX IF NOT EXISTS wallet_group_pay ON wallet_payments(bonus_group);
+CREATE INDEX IF NOT EXISTS wallet_group_withdraw ON wallet_withdrawals(bonus_group,status);

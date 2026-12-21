@@ -16,7 +16,7 @@ public class WalletService {
     private final WalletStore store;
     private final WalletCredit credit;
     private static final Set<String> TYPES=Set.of("RECHARGE","BONUS","WITHDRAWAL","WITHDRAWAL_REVERSAL",
-            "TRANSFER","ORDER_PAYMENT","SETTLEMENT_RELEASE","REFUND","REPAYMENT","INTEREST");
+            "BONUS_FORFEIT","BONUS_RECOVERY","TRANSFER","ORDER_PAYMENT","SETTLEMENT_RELEASE","REFUND","REPAYMENT","INTEREST");
 
     @Value("${takeout.wallet.channel:SUCCESS}")
     private String channel;
@@ -38,25 +38,71 @@ public class WalletService {
 
     @Transactional
     public void close(String role,long owner) {
+        close(role,owner,null);
+    }
+
+    @Transactional
+    public void close(String role,long owner,String forfeitBonus) {
         var ids=store.db.queryForList("SELECT id FROM wallets WHERE owner_type=? AND owner_id=?",String.class,role,owner);
         if (ids.isEmpty()) return;
         var w=store.lock(ids.get(0));
         w.checkClose();
+        // 持有钱包锁后复查，不反向锁订单，避免与退款的订单→钱包锁序冲突。
+        String activeOrders = "CUSTOMER".equals(role)
+                ? "SELECT COUNT(*) FROM orders WHERE user_id=? AND status NOT IN ('COMPLETED','CANCELLED')"
+                : """
+                  SELECT COUNT(*) FROM orders o JOIN shops s ON s.id=o.shop_id
+                  WHERE s.merchant_id=? AND o.status NOT IN ('COMPLETED','CANCELLED')
+                  """;
+        if (store.db.queryForObject(activeOrders,Long.class,owner)>0)
+            throw BusinessException.conflict("存在进行中订单，暂不能注销");
+        if (store.pendingWithdrawalId(w.id)!=null) throw BusinessException.conflict("请等待提现处理完成");
         String column = "CUSTOMER".equals(role) ? "user_id" : "merchant_id";
         if (store.db.queryForObject("SELECT COUNT(*) FROM wallet_refunds WHERE status='PENDING' AND " + column + "=?",
                 Long.class,owner)>0) throw BusinessException.conflict("请先处理待审退款");
-        if (store.db.queryForObject("SELECT COUNT(*) FROM wallet_debts WHERE wallet_id=? AND interest>0",
-                Long.class,w.id)>0) throw BusinessException.conflict("请先结清利息");
-        store.db.update("UPDATE wallets SET status='CLOSED',version=version+1 WHERE id=?",w.id);
+        if (store.db.queryForObject("SELECT COUNT(*) FROM wallet_debts WHERE wallet_id=? AND (outstanding>0 OR interest>0)",
+                Long.class,w.id)>0) throw BusinessException.conflict("请先结清透支本金和利息");
+        if ("MERCHANT".equals(role)) RefundWindow.checkMerchantClosure(store,owner);
+        if (w.bonus()>0) {
+            if (!money(w.bonus()).equals(forfeitBonus))
+                throw conflict("BONUS_CONFIRMATION_REQUIRED","注销将永久放弃剩余赠金，请核对金额后确认");
+            long total = store.db.queryForObject(
+                    "SELECT COALESCE(SUM(reward_left),0) FROM wallet_lots WHERE wallet_id=?",Long.class,w.id);
+            if (total!=w.bonus()) throw BusinessException.conflict("赠金批次余额不平，请先对账");
+            store.db.update("UPDATE wallet_lots SET reward_left=0 WHERE wallet_id=?",w.id);
+            store.record("BONUS_FORFEIT",w.bonus(),w.id,"PLATFORM",w.id,null);
+        }
+        store.db.update("UPDATE wallets SET status='CLOSED',bonus=0,version=version+1 WHERE id=?",w.id);
     }
 
     private String mine(UserPrincipal actor) { return store.owner(actor.role(),actor.userId()); }
 
+    private VirtualWallet currentWallet(UserPrincipal actor) {
+        VirtualWallet w = store.lock(mine(actor));
+        credit.accrue(w);
+        return w;
+    }
+
+    @Transactional
+    public Object debts(UserPrincipal actor, PageRequest page) {
+        return credit.list(currentWallet(actor), page);
+    }
+
+    @Transactional
+    public Object debt(UserPrincipal actor, long orderId) {
+        if (orderId <= 0) throw invalid("orderId");
+        return credit.detail(currentWallet(actor), orderId);
+    }
+
     @Transactional
     public Object summary(UserPrincipal actor) {
-        VirtualWallet w=store.lock(mine(actor));
-        credit.accrue(w);
-        return credit.view(w);
+        VirtualWallet w = currentWallet(actor);
+        var summary = credit.view(w);
+        if (w.merchant()) summary.put("merchantRisk",store.risk.refresh(w));
+        String group=store.pool.current(w.id);
+        if (group!=null) summary.put("bonusPolicy",store.pool.rule(w.id,group).view());
+        summary.put("pendingWithdrawalId", store.pendingWithdrawalId(w.id));
+        return summary;
     }
 
     private Map<String,Object> rule() {
@@ -81,29 +127,15 @@ public class WalletService {
         w.credit(value,award);
         store.save(w);
         String tx=store.record("RECHARGE",value,"PLATFORM",w.id,business,null);
+        store.postPrincipal(w.id,tx,value);
         if (award>0) store.record("BONUS",award,"PLATFORM",w.id,business,tx);
         store.db.update("""
-                INSERT INTO wallet_lots(wallet_id,source_id,original,reward,remaining,reward_left,rule_version)
-                VALUES(?,?,?,?,?,?,?)
-                """,w.id,tx,value,award,value,award,rule.get("version"));
+                INSERT INTO wallet_lots(wallet_id,source_id,original,reward,remaining,reward_left,rule_version,bonus_group)
+                VALUES(?,?,?,?,?,?,?,?)
+                """,w.id,tx,value,award,value,award,rule.get("version"),award>0?store.pool.grant(w.id,tx):null);
         return fields("id",business,"status","SUCCEEDED","amount",money(value),"bonusAmount",money(award),
                 "creditedAmount",money(value+award),"ruleVersion",rule.get("version"),"transactionId",tx,
                 "createdAt",store.clock.instant());
-    }
-
-    Object transfer(UserPrincipal actor,JsonNode body) {
-        long value=amount(body);
-        String target=text(body,"recipientWalletId",64);
-        if (!target.matches("[A-Za-z0-9_-]+")) throw invalid("recipientWalletId");
-        var pair=store.pair(mine(actor),target);
-        pair.from().requireActive();
-        pair.to().requireActive();
-        pair.from().debit(value,0);
-        pair.to().credit(value,0);
-        store.save(pair.from());
-        store.save(pair.to());
-        String tx=store.record("TRANSFER",value,pair.from().id,target,id(),null);
-        return transaction(actor,tx);
     }
 
     Object repay(UserPrincipal actor,JsonNode body) {
@@ -111,47 +143,35 @@ public class WalletService {
         return credit.repay(store.lock(mine(actor)),value);
     }
 
-    private record Reservation(long lot,long principal,long bonus) {}
-
     Object withdraw(UserPrincipal actor,JsonNode body) {
         long value=amount(body);
         checkChannel(body);
         var w=store.lock(mine(actor));
         w.requireActive();
+        if (store.pendingWithdrawalId(w.id) != null) {
+            throw BusinessException.conflict("已有提现正在处理，请等待处理结束后再申请");
+        }
         if (value>w.principal()) throw insufficient();
+        if (value>w.principal()-store.risk.reserve(w))
+            throw BusinessException.conflict("商家注册首个30天需预留可退款金额，请在退款期结束后提现");
         var rule=rule();
         long fee=rate(value,number(rule,"fee_bps"));
-        long left=value, removed=0, consumed=0, available=w.bonus();
-        var reservations=new ArrayList<Reservation>();
-        for (var lot:store.db.queryForList("SELECT * FROM wallet_lots WHERE wallet_id=? AND remaining>0 ORDER BY id",w.id)) {
-            if (left==0) break;
-            long original=number(lot,"original"), remaining=number(lot,"remaining");
-            long cash=Math.min(left,remaining), reward=number(lot,"reward");
-            // 累计目标之差保证最后一笔结清尾差。
-            long take=ratio(reward,original-remaining+cash,original)-ratio(reward,original-remaining,original);
-            long fromBonus=Math.min(available,Math.min(take,number(lot,"reward_left")));
-            consumed+=take-fromBonus;
-            removed+=fromBonus;
-            available-=fromBonus;
-            reservations.add(new Reservation(number(lot,"id"),cash,fromBonus));
-            left-=cash;
-        }
-        long net=value-fee-consumed;
+        String group=store.pool.current(w.id);
+        var pool=group==null?null:store.pool.rule(w.id,group);
+        long removed=pool!=null && pool.clear(value)?pool.remaining():0;
+        long net=value-fee;
         if (net<=0) throw BusinessException.conflict("提现净额必须为正");
         w.debit(value,removed);
         w.freeze(value);
         store.save(w);
         String request=id();
         String tx=store.record("WITHDRAWAL",value,w.id,"PLATFORM",request,null);
+        store.postPrincipal(w.id,tx,-value);
         store.db.update("""
-                INSERT INTO wallet_withdrawals(id,wallet_id,amount,fee,deducted,net,rule_version,status,created_at)
-                VALUES(?,?,?,?,?,?,?,'PENDING',?)
-                """,request,w.id,value,fee,removed+consumed,net,rule.get("version"),timestamp(store.clock.instant()));
-        for (var r:reservations) {
-            store.db.update("INSERT INTO wallet_reservations VALUES(?,?,?,?)",request,r.lot,r.principal,r.bonus);
-            store.db.update("UPDATE wallet_lots SET remaining=remaining-?,reward_left=reward_left-? WHERE id=?",
-                    r.principal,r.bonus,r.lot);
-        }
+                INSERT INTO wallet_withdrawals(id,wallet_id,amount,fee,deducted,net,rule_version,status,created_at,bonus_group)
+                VALUES(?,?,?,?,?,?,?,'PENDING',?,?)
+                """,request,w.id,value,fee,removed,net,rule.get("version"),timestamp(store.clock.instant()),group);
+        if (removed>0) store.pool.clear(w.id,group,request);
         return withdrawal(actor,request);
     }
 
@@ -172,7 +192,8 @@ public class WalletService {
                 reward+=number(r,"bonus");
             }
             w.credit(value,reward);
-            store.record("WITHDRAWAL_REVERSAL",value,"PLATFORM",w.id,request,(String)tx.get("id"));
+            String reversal=store.record("WITHDRAWAL_REVERSAL",value,"PLATFORM",w.id,request,(String)tx.get("id"));
+            store.postPrincipal(w.id,reversal,value);
         }
         store.save(w);
         store.db.update("UPDATE wallet_transactions SET status=? WHERE id=?",status,tx.get("id"));

@@ -117,10 +117,15 @@ public class UserService {
 
     @Transactional
     public void deleteAccount(Long userId) {
+        deleteAccount(userId,null);
+    }
+
+    @Transactional
+    public void deleteAccount(Long userId, String forfeitBonus) {
         if (orderMapper != null && orderMapper.countActiveByUser(userId) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT,"BUSINESS_CONFLICT","存在进行中订单，暂不能注销");
         }
-        if (wallets != null) wallets.close("CUSTOMER", userId);
+        if (wallets != null) wallets.close("CUSTOMER", userId, forfeitBonus);
         if (userMapper.softDelete(userId) == 0) {
             throw new BusinessException(HttpStatus.NOT_FOUND,"RESOURCE_NOT_FOUND","用户不存在或已注销");
         }

@@ -65,7 +65,8 @@ class WalletAdminService {
     }
 
     private Map<String,Object> policy(VirtualWallet w) {
-        return fields("vip",w.vip,"creditLimit",money(w.limit()),"graceDays",w.graceDays,
+        return fields("vip",w.vip,"creditLimit",money(w.baseLimit()),
+                "creditReward",money(w.creditReward()),"totalCreditLimit",money(w.limit()),"graceDays",w.graceDays,
                 "dailyInterestBps",w.dailyBps,"version",w.version);
     }
 
@@ -81,10 +82,12 @@ class WalletAdminService {
         long limit=amount(body,"creditLimit",true);
         long days=integer(body,"graceDays",1,365), bps=integer(body,"dailyInterestBps",0,1000);
         if (!body.path("vip").isBoolean()) throw invalid("vip");
-        current(id,body).validateLimit(limit);
+        var wallet = current(id,body);
+        long reward = Math.min(wallet.creditReward(),VirtualWallet.rewardCap(limit));
+        wallet.validateLimit(limit + reward);
         store.db.update("""
-                UPDATE wallets SET vip=?,credit_limit=?,grace_days=?,daily_bps=?,version=version+1 WHERE id=?
-                """,body.get("vip").booleanValue(),limit,days,bps,id);
+                UPDATE wallets SET vip=?,credit_limit=?,credit_reward=?,grace_days=?,daily_bps=?,version=version+1 WHERE id=?
+                """,body.get("vip").booleanValue(),limit+reward,reward,days,bps,id);
         store.audit(actor,"CREDIT_POLICY",id,null);
         return policy(store.lock(id));
     }

@@ -78,35 +78,37 @@ ORDER BY audit_id DESC;
 | 方法及路径 | 角色 | 请求 | 成功 data |
 | --- | --- | --- | --- |
 | `GET /wallets/me` | 顾客、商家 | — | Wallet |
+| `GET /wallets/me/debts` | 顾客、商家 | query `page?,size?` | Page of WalletDebt，未结清优先 |
+| `GET /wallets/me/debts/{orderId}` | 顾客、商家 | — | WalletDebt，仅本人可见，记录不存在或不属于本人返回 404 |
 | `GET /wallets/me/transactions` | 顾客、商家 | query `type?,from?,to?,page?,size?` | Page of WalletTransaction |
 | `GET /wallets/me/transactions/{transactionId}` | 顾客、商家 | — | WalletTransaction，仅交易双方可见 |
 | **K** `POST /wallets/me/recharges` | 顾客、商家 | `amount,channel`，课程环境为 `SIMULATED` | Recharge |
-| **K** `POST /wallets/me/withdrawals` | 顾客、商家 | `amount,channel`，课程环境为 `SIMULATED` | Withdrawal，初始 `PENDING` |
+| **K** `POST /wallets/me/withdrawals` | 顾客、商家 | `amount,channel`，课程环境为 `SIMULATED` | Withdrawal，初始 `PENDING`。每个钱包同时只受理一笔，原幂等键重放已受理结果 |
 | `GET /wallets/me/withdrawals/{withdrawalId}` | 顾客、商家 | — | Withdrawal |
-| **K** `POST /wallets/me/transfers` | 顾客、商家 | `recipientWalletId,amount` | WalletTransaction。禁止转给自己，转账只用可转本金 |
-| **K** `POST /wallets/me/repayments` | 顾客、商家 | `amount` | `transactionId,interestPaid,principalPaid,wallet`。先付利息再还本金，超应还额返回 409 |
+| **K** `POST /wallets/me/repayments` | 顾客、商家 | `amount` | `transactionId,interestPaid,principalPaid,creditIncrease,wallet`。先付利息再还本金，超应还额返回 409 |
 | `GET /admin/wallet-rules` | 管理员 | `page?,size?` | Page of WalletRule |
 | **K** `POST /admin/wallet-rules` | 管理员 | `minRechargeAmount,bonusAmount,withdrawFeeBps,effectiveFrom` | WalletRule，新版本自生效时刻起供新交易使用 |
-| `PATCH /admin/wallets/{walletId}/credit-policy` | 管理员 | `vip,creditLimit,graceDays,dailyInterestBps,expectedVersion` | `vip,creditLimit,graceDays,dailyInterestBps,version` |
+| `PATCH /admin/wallets/{walletId}/credit-policy` | 管理员 | `vip,creditLimit,graceDays,dailyInterestBps,expectedVersion` | `vip,creditLimit,creditReward,totalCreditLimit,graceDays,dailyInterestBps,version` |
 | `PATCH /admin/wallets/{walletId}/status` | 管理员 | `status,reason,expectedVersion` | Wallet。支持 `ACTIVE/RESTRICTED`，记录审计 |
 
 ### 3.2 对象字段
 
 | 对象 | 字段 |
 | --- | --- |
-| Wallet | `walletId,currency,status,availableAmount,withdrawableAmount,frozenAmount,bonusBalance,creditLimit,creditUsed,interestDue,nextDueAt,version`。余额含可消费奖励，可提现金额排除奖励、冻结款和透支额度。无待还债务时 `nextDueAt=null` |
+| WalletDebt | `orderId,originalPrincipal,dueAt,status,outstandingPrincipal,interestDue,totalRepaymentAmount,dailyInterestBps,creditIncrease`。状态为 CURRENT、OVERDUE 或 SETTLED |
+| Wallet | `walletId,currency,status,principalBalance,refundReserve,availableAmount,withdrawableAmount,frozenAmount,bonusBalance,creditLimit,creditUsed,interestDue,nextDueAt,vip,graceDays,dailyInterestBps,baseCreditLimit,creditReward,availableCredit,overduePrincipal,overdueAmount,unexpiredPrincipal,totalRepaymentAmount,version`。principalBalance 为实际本金，商家退款后可为负，负本金时可提现额为零。refundReserve 为首个 30 天预留的退款金额，已从可提现额扣除。余额含可消费奖励，可提现金额排除奖励、冻结款和透支额度。无待还债务时 `nextDueAt=null`。本人钱包查询另返回 `pendingWithdrawalId`，无处理中提现时为 null |
 | WalletTransaction | `id,type,status,amount,currency,fromWalletId,toWalletId,businessId,relatedTransactionId,createdAt`。类型见下文。资金流水保留出入账双方钱包标识，输出不含对手联系方式。撤销记录关联原流水 |
 | Recharge | `id,status,amount,bonusAmount,creditedAmount,ruleVersion,transactionId,createdAt`。模拟充值成功为 `SUCCEEDED` |
 | Withdrawal | `id,status,amount,feeAmount,bonusDeducted,netAmount,ruleVersion,transactionId,createdAt,finishedAt`。状态 `PENDING/SUCCEEDED/FAILED`。终态前 `finishedAt` 可为空 |
 | WalletRule | `version,minRechargeAmount,bonusAmount,withdrawFeeBps,effectiveFrom,createdAt`。手续费基点 0–9999，奖励可为 0，激励门槛为正数。生效时间唯一，历史版本可查 |
 
-流水类型包括 `RECHARGE/BONUS/WITHDRAWAL/WITHDRAWAL_REVERSAL/TRANSFER/ORDER_PAYMENT/SETTLEMENT_RELEASE/REFUND/REPAYMENT/INTEREST`。状态 `PENDING/SUCCEEDED/FAILED`，只有已提交的分录影响账本。平台通道使用对应平台清算钱包记账。
+流水类型包括 `RECHARGE/BONUS/BONUS_FORFEIT/BONUS_RECOVERY/WITHDRAWAL/WITHDRAWAL_REVERSAL/ORDER_PAYMENT/SETTLEMENT_RELEASE/REFUND/REPAYMENT/INTEREST`。历史 `TRANSFER` 流水仍可查询。状态 `PENDING/SUCCEEDED/FAILED`，只有已提交的分录影响账本。平台通道使用对应平台清算钱包记账。
 
 ### 3.3 账务与异常
 
 1. 充值按达到门槛时一次性发放的固定奖励计算，同一交易锁定规则版本。充值本金和奖励按关联批次分开记账。
-2. 提现只从可提现本金扣减，先按充值先后分摊本金，再按对应批次的提现本金比例扣回尚存奖励。已消费奖励对应部分从本次提现额扣回，不足以覆盖扣回及手续费则拒绝提现。分摊尾差在批次耗尽时一次结清。手续费以提现申请额按保存的提现规则计算，`netAmount = amount - feeAmount - 已消费奖励扣回额`。余额中的奖励扣减也计入 `bonusDeducted`，但不再从净额重复扣。提现受理后冻结款项，失败时恢复本金及奖励，成功后形成结算流水。
-3. 转账的双边余额和流水一次提交。资金变更采用锁或版本校验。余额不足、钱包受限或目标不存在时不发生部分入账。受限钱包可查询、接收退款和还款，禁止转出、充值、提现及下单支付。
+2. 未消费时，累计成功提现加本次申请额达到本轮赠金的 1.5 倍，收回本轮剩余赠金，计入 bonusDeducted。消费后免扣，末笔全退重新核验。净额为申请额减手续费，失败恢复预占金额。Q（待讨论）见 [钱包规则](wallet-backend.md)。
+3. 顾客与商家之间仅允许订单支付及原单退款，双方由服务端按订单与支付记录确定。W07 已撤销，客户端不能指定收款钱包。双边余额和流水一次提交。资金变更采用锁或版本校验。余额不足、钱包受限或目标不存在时不发生部分入账。受限钱包可查询、接收退款和还款，禁止转出、充值、提现及下单支付。
 4. VIP 仅可在订单付款时使用剩余授信，禁止以授信转出或提现。每笔透支记录剩余本金、宽限期、到期时点和合同利率快照。宽限期内免息，逾期按每日未还本金计单利，按 UTC 自然日结算，首个计息日为到期后的下一自然日，每笔债务每天最多计提一次。管理员降低额度不得低于已用额度，冻结新授信不免除存量债务。允许额度 0，宽限期 1–365 天，日利率范围 0–1000 基点作为接口校验上限，实际产品政策由组内评审确定。
 5. 领域对象 `VirtualWallet` 持有余额、冻结、授信等不变量。应用服务负责事务与跨域编排，Repository 持久化，Controller 暴露 HTTP DTO。架构实现细节另在系统设计报告展开。
 
@@ -118,9 +120,8 @@ ORDER BY audit_id DESC;
 | `GET /wallets/me/transactions` | 400 `VALIDATION_ERROR`：交易类型、时间区间、分页无效。404 `RESOURCE_NOT_FOUND`：本人钱包不存在 | 无匹配流水返回空页 |
 | `GET /wallets/me/transactions/{transactionId}` | 404 `RESOURCE_NOT_FOUND`：流水不存在。403 `FORBIDDEN`：本人不是交易任一方 | 不返回该流水 |
 | `POST /wallets/me/recharges` | 400 `VALIDATION_ERROR`：金额或通道不合法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `WALLET_RESTRICTED`：钱包受限。503 `SERVICE_UNAVAILABLE`：通道或有效配置不可用 | 未完成时不增加本金或奖励。未达到奖励门槛时正常充值，奖励为 0 |
-| `POST /wallets/me/withdrawals` | 400 `VALIDATION_ERROR`：金额或通道不合法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `WALLET_RESTRICTED`：账户受限。409 `INSUFFICIENT_FUNDS`：可提现本金不足。409 `BUSINESS_CONFLICT`：扣除费用和奖励后净额不为正。503 `SERVICE_UNAVAILABLE`：受理前通道或配置不可用 | 拒绝受理时不冻结。已受理后通道明确失败，详情返回 200、`status=FAILED`，本金和奖励恢复一次并记录冲正 |
+| `POST /wallets/me/withdrawals` | 400 `VALIDATION_ERROR`：金额或通道不合法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `WALLET_RESTRICTED`：账户受限。409 `INSUFFICIENT_FUNDS`：可提现本金不足。409 `BUSINESS_CONFLICT`：同一钱包已有处理中提现、首期商家预留退款金额不足，或扣除手续费后净额不为正。503 `SERVICE_UNAVAILABLE`：受理前通道或配置不可用 | 拒绝受理时不冻结。已受理后通道明确失败，详情返回 200、`status=FAILED`，本金和奖励恢复一次并记录冲正 |
 | `GET /wallets/me/withdrawals/{withdrawalId}` | 404 `RESOURCE_NOT_FOUND`：提现不存在。403 `FORBIDDEN`：非本人提现 | 不返回该提现 |
-| `POST /wallets/me/transfers` | 400 `VALIDATION_ERROR`：金额、目标标识不合法或向本人转账。404 `RESOURCE_NOT_FOUND`：任一钱包不存在。409 `WALLET_RESTRICTED`：出账或收账钱包受限。409 `INSUFFICIENT_FUNDS`：可转本金不足 | 本金、对方余额、流水均无变更 |
 | `POST /wallets/me/repayments` | 400 `VALIDATION_ERROR`：金额非法。404 `RESOURCE_NOT_FOUND`：钱包不存在。409 `BUSINESS_CONFLICT`：无债务或金额超过应还额。409 `INSUFFICIENT_FUNDS`：可用于还款的本金不足 | 不扣款，不减少利息或本金 |
 | `GET /admin/wallet-rules` | 400 `VALIDATION_ERROR`：分页非法 | 无匹配规则返回空页 |
 | `POST /admin/wallet-rules` | 400 `VALIDATION_ERROR`：门槛、奖励、费率或生效时间无效。409 `BUSINESS_CONFLICT`：生效时间重复 | 不创建版本，现有规则继续生效 |
@@ -146,7 +147,7 @@ ORDER BY audit_id DESC;
 
 | 对象 | 字段 |
 | --- | --- |
-| Quote | `quoteId,orderId,orderAmount,pointsToUse,pointsDiscount,payableAmount,ruleVersion,expiresAt`。报价至多有效五分钟且早于或等于订单支付截止 |
+| Quote | `quoteId,orderId,orderAmount,pointsToUse,pointsDiscount,payableAmount,bonusLimit,ruleVersion,expiresAt`。bonusLimit 为积分抵扣后应付金额的 45%，向下取整到分。赠金足额时抵扣该值，不足时本单不使用赠金，剩余先扣本金，VIP 可使用授信补足。报价至多有效五分钟且早于或等于订单支付截止 |
 | Payment | `paymentId,orderId,orderStatus,paymentStatus,orderAmount,pointsUsed,pointsDiscount,paidAmount,walletTransactionId,paidAt` |
 | RefundSettlement | `refundId,orderId,status,amount,reason,walletRefundedAmount,pointsReturned,pointsRevoked,rewardRecoveredAmount,recoveryCredit,refundTransactionId,createdAt,handledAt`。申请额以实际钱包已付金额为上限。未批准时调整量均为零。新增字段为联调约定，详见积分说明。walletRefundedAmount 为本单净退款，recoveryCredit 是另行入账的关联补差 |
 
@@ -165,11 +166,12 @@ Content-Type: application/json
 
 - 服务端按报价快照复核应付金额、有效积分和实时资金。积分、顾客扣款、商家冻结入账、支付记录和订单支付状态在一个事务内写入。支付保留 `CREATED`，将支付状态置为 `PAID` 后沿用 V1 接单和配送流程。并发支付与超时取消只有一个结果成功。
 - 确认收货要求订单为 `DELIVERED`，并在同一事务中完成订单、释放该笔订单剩余冻结款、写入积分发放事件。退款审批与结算使用同一资金锁。已批准的退款不得再进入解冻金额。
-- 订单完成前退款从订单冻结款扣回，完成后从商家可用本金扣回。资金不足返回 409 并保持待处理，管理员可依据对账结果重试。原支付中的本金返回可用本金，奖励返回奖励余额，授信部分优先冲还对应未偿本金，已归还部分回本金。部分退款按原支付构成比例回退，末笔补齐尾差。
+- 已支付钱包订单在确认前可申请退款，确认后以解冻成功流水为起点，满 48 小时停止受理新申请。已提交的申请仍可审批。商家有处于退款期内且未退清的订单时不能注销。
+- 订单完成前退款从订单冻结款扣回，完成后从商家可用本金扣回。商家本金不足时允许扣至负数。关联提现的扣回金额尚未确定或历史扣回记录无法匹配时返回 409 并保持待处理，管理员可依据对账结果重试。原支付中的本金返回可用本金，已从成功提现款中扣回的已消费赠金退回可提现本金，其余赠金退回奖励余额，授信部分优先冲还对应未偿本金，已归还部分回本金。部分退款按原支付构成比例回退，末笔补齐尾差。
 - 顾客、商家订单摘要和订单详情新增 `refundStatus`，仅对 WALLET 订单解释。NONE 表示尚无批准退款，PARTIALLY_REFUNDED 表示部分退款，REFUNDED 表示全额退款。LEGACY 返回 NONE，历史退款仍查 V1。退款进度按累计批准原额与钱包实付比较，不能用扣回优惠后的净额判断。
 - 前端保留 `paymentStatus=PAID` 作为已支付记录。全退隐藏退款申请及履约按钮。未完成订单全退转 CANCELLED，已完成订单全退保留 COMPLETED 和评价入口。部分退款可以继续履约。待审、驳回不改变进度，剩余可申请金额还须扣除待审原额。
 - 积分按累计已退实付金额比例退回，末笔全额退款补齐。沿用抵扣时原批次有效期，审批时已过期的部分不恢复可用。对订单奖励按同一比例撤销。先撤销可用奖励，已消费部分按支付时批次实际优惠从本次退款中扣回，未使用且自然过期的部分不扣钱。累计比例的分子为批准原额，不减优惠扣回。
-- 钱包订单调用 V1 支付、确认、退款申请、退款审批或管理员直接改状态时返回 409 `BUSINESS_CONFLICT`，保持原账务和订单状态。存量订单调用 V2 结算流程也返回 409。关联钱包仍有余额、冻结、负债或待处理交易时，注销返回 409 `BUSINESS_CONFLICT`，保留账户。
+- 钱包订单调用 V1 支付、确认、退款申请、退款审批或管理员直接改状态时返回 409 `BUSINESS_CONFLICT`，保持原账务和订单状态。存量订单调用 V2 结算流程也返回 409。关联钱包仍有本金、冻结、负债或待处理交易时，注销返回 409 `BUSINESS_CONFLICT`，保留账户。
 
 ### 4.1 失败响应
 
@@ -178,10 +180,10 @@ Content-Type: application/json
 | `POST /orders/{orderId}/checkout-quotes` | 400 `VALIDATION_ERROR`：积分为负、超抵扣上限或换算为零（请求使用正积分时）。403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：订单已支付、已超支付期限、已取消或为旧结算模式。409 `INSUFFICIENT_POINTS`：可用积分不足。503 `SERVICE_UNAVAILABLE`：请求抵扣时找不到有效规则 | 不生成报价，不扣款、不锁积分 |
 | `POST /orders/{orderId}/payments` | 400 `VALIDATION_ERROR`：支付方式或报价标识非法。403 `FORBIDDEN`：非本人订单。404 `RESOURCE_NOT_FOUND`：订单、报价或钱包不存在。409 `QUOTE_EXPIRED`：报价过期或与此订单不匹配。409 `BUSINESS_CONFLICT`：订单不可支付、已由不同请求支付或支付与取消竞争失败。409 `WALLET_RESTRICTED`：任一钱包受限。409 `INSUFFICIENT_POINTS`：积分因到期或并发消费不足。409 `INSUFFICIENT_FUNDS`：余额与可用授信不足 | 订单、资金、冻结款和积分均不发生部分更新 |
 | `POST /orders/{orderId}/confirm` | 403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：尚未送达、已经确认或结算模式不符。500 `INTERNAL_ERROR`：结算记录缺失或冻结账不平 | 不完成订单、不解冻、不发放积分。原键重放已成功确认结果 |
-| `POST /orders/{orderId}/refunds` | 400 `VALIDATION_ERROR`：金额、原因或凭证不合规。403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：未支付、结算模式不符，或待审与已批准金额之和加本次超过实付 | 不生成退款单，不发生资金或积分变更 |
+| `POST /orders/{orderId}/refunds` | 400 `VALIDATION_ERROR`：金额、原因或凭证不合规。403 `FORBIDDEN`：非本人。404 `RESOURCE_NOT_FOUND`：订单不存在。409 `BUSINESS_CONFLICT`：未支付、结算模式不符、钱包注销、确认收货满 48 小时、确认流水异常，或待审与已批准金额之和加本次超过实付 | 不生成退款单，不发生资金或积分变更 |
 | `GET /refunds`、`GET /merchant/refunds`、`GET /admin/refunds` | 400 `VALIDATION_ERROR`：订单编号、状态或分页非法 | 有效筛选无结果时返回空页，仅在授权范围内筛选 |
 | `GET /refunds/{refundId}` | 404 `RESOURCE_NOT_FOUND`：退款不存在。403 `FORBIDDEN`：既非本人、本店，也非管理员 | 不返回退款明细 |
-| `PATCH /merchant/refunds/{refundId}`、`PATCH /admin/refunds/{refundId}` | 400 `VALIDATION_ERROR`：决策非法。404 `RESOURCE_NOT_FOUND`：退款不存在。商家处理他店退款返回 403 `FORBIDDEN`。409 `BUSINESS_CONFLICT`：已处理或并发审批失败。409 `INSUFFICIENT_FUNDS`：商家可用于退款的资金不足。500 `INTERNAL_ERROR`：账务记录缺失或不平 | 失败不产生资金或积分流水。资金不足时保持待审。驳回成功时状态为 `REJECTED`，金额及积分均不变 |
+| `PATCH /merchant/refunds/{refundId}`、`PATCH /admin/refunds/{refundId}` | 400 `VALIDATION_ERROR`：决策非法。404 `RESOURCE_NOT_FOUND`：退款不存在。商家处理他店退款返回 403 `FORBIDDEN`。409 `BUSINESS_CONFLICT`：已处理或并发审批失败。500 `INTERNAL_ERROR`：账务记录缺失或不平 | 失败不产生资金或积分流水。驳回成功时状态为 `REJECTED`，金额及积分均不变 |
 
 ## 5. 积分管理
 
@@ -250,6 +252,7 @@ Content-Type: application/json
 | `GET /admin/api-alert-rules` | 管理员 | `page?,size?` | Page of AlertRule |
 | **K** `POST /admin/api-alert-rules` | 管理员 | AlertRule 写入字段 | AlertRule |
 | `PATCH /admin/api-alert-rules/{ruleId}` | 管理员 | AlertRule 写入字段及 `expectedVersion` | AlertRule。禁用用 `enabled=false` |
+| `GET /admin/wallet-alerts` | 管理员 | `page?,size?` | 当前欠款超限及对账异常分页，返回 `walletId,role,ownerId,issues,principal,debtLimit,deadline,suspended` |
 | `GET /admin/api-alert-events` | 管理员 | `ruleId?,from?,to?,page?,size?` | Page of AlertEvent |
 
 | 对象 | 字段 |
@@ -277,7 +280,7 @@ Content-Type: application/json
 | --- | --- |
 | 老接口回归 | 四角色登录、品类导航、购物车、下单至收货、旧退款、管理员权限保持基线行为 |
 | 充值与提现 | 边界金额、达到门槛、规则变更、奖励部分已花、扣除额超过提现额和失败解冻均可复核 |
-| 资金并发 | 重复扣款仅一次，转账双方一致，支付与超时互斥，退款与结算金额一致，冻结余额不为负 |
+| 资金并发 | 重复扣款仅一次，订单双方资金变动一致，支付与超时互斥，退款与结算金额一致，冻结余额不为负 |
 | 透支 | 非 VIP 拒绝使用授信，额度边界、应还金额、宽限期、重复计息及还款分配可复核 |
 | 积分 | 多渠道规则、批次到期、最早到期优先、重复和乱序事件、退款撤销和兑换并发库存可复核 |
 | 监控 | 同一路由不同 ID 聚合。阈值相等不告警，超限触发，冷却生效，邮件失败时业务响应正常 |
@@ -308,3 +311,12 @@ Review 返回示例
 - 评分为 1–5 的整数。内容去除首尾空白后长度 1–500，前端按纯文本渲染，不使用 v-html。公开结果不返回顾客、订单编号。提醒用户勿填写个人信息。
 - 每张 PAID 且 COMPLETED 的订单可评价一次。相同请求重放返回原评论，改动内容或评分返回 409。未完成或未支付返回 409，无效参数 400，未登录 401，角色错误或非本人 403，订单或店铺不存在 404。
 - 提交成功后异步发放评论积分，默认 5 分，按发布时间的 REVIEW_PUBLISHED 规则计算。评分高低不影响奖励。界面显示“评价成功”，实际奖励以积分流水为准。
+
+钱包中 creditLimit 为总额度。管理员策略中 creditLimit 为基础额度，totalCreditLimit 为总额度。creditIncrease 表示实际提额。详见 [还款规则](wallet-backend.md)。
+
+
+### 钱包控制增量
+
+- W01 有赠金记录时返回 bonusPolicy，含 remaining、threshold、withdrawn、consumed。商家另有 merchantRisk，含 debtLimit、nextCycleAt、excess、deadline、suspended。时间以服务端为准。
+- V1 的 DELETE /users/me 和 DELETE /merchants/me 若仅余赠金，返回 409 BONUS_CONFIRMATION_REQUIRED。客户端核对 W01 的 bonusBalance 并询问本人，确认后以查询参数 forfeitBonus 传回两位小数的金额。余额变化则重新确认，成功写 BONUS_FORFEIT 流水。
+- M06 GET /admin/wallet-alerts 仅管理员可访问，分页默认 1、20。无告警时返回空页，参数非法返回 400，监控存储异常返回 503。issues 是对账异常说明，deadline 为超限补足期限，未超限时为空。

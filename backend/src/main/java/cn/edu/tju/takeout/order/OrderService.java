@@ -66,7 +66,11 @@ public class OrderService {
         CheckoutSelection selection = CheckoutSelection.select(
                 cartMapper.findCheckoutLinesByUserId(userId), request.shopId());
         Long shopId = selection.shopId();
-        requireOpenShop(shopId);
+        Shop shop = requireOpenShop(shopId);
+        if (walletEnabled && orderMapper.lockCheckoutWalletStatuses(userId,shop.getMerchantId()).contains("CLOSED"))
+            throw BusinessException.conflict("交易一方钱包已注销，无法下单");
+        if (walletEnabled && orderMapper.suspendedForDebt(shop.getMerchantId(),clock.instant())>0)
+            throw BusinessException.conflict("商家欠款逾期，已暂停接收新订单");
         BigDecimal totalAmount = selection.totalAmount();
         reserveStock(selection.lines());
 
@@ -96,7 +100,7 @@ public class OrderService {
         return OrderView.from(order, orderItems);
     }
 
-    private void requireOpenShop(Long shopId) {
+    private Shop requireOpenShop(Long shopId) {
         Shop shop = shopMapper.findById(shopId).orElseThrow(() -> BusinessException.notFound("店铺不存在"));
         if (!"OPEN".equals(shop.getStatus())) {
             throw BusinessException.conflict("店铺未营业");
@@ -104,6 +108,7 @@ public class OrderService {
         if (!shop.isOpenAt(LocalTime.now(clock))) {
             throw BusinessException.conflict("当前不在店铺营业时间内");
         }
+        return shop;
     }
 
     private void reserveStock(List<CartCheckoutLine> lines) {

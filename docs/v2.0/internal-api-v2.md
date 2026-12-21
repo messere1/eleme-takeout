@@ -14,7 +14,7 @@
 | 结算 → 积分 | long spend(long userId, String business, BigDecimal amount, Discount expected) | 业务号为 pay:订单号，按到期及 ID 顺序扣减，返回流水 ID，无抵扣为 0 |
 | 支付 → 钱包 | PaymentSplit payAndFreeze(PaymentCommand command) | 顾客、商家、订单号、实付额和报价号，返回本金、奖励、授信构成、冻结号、流水号 |
 | 确认 → 钱包 | ReleaseReceipt release(OrderRef order) | 只释放该单未退的冻结额，已结算不可再释放 |
-| 退款 → 钱包 | RefundSplit reversePayment(RefundCommand command) | 传申请号、支付快照和累计批准额，按原来源退回，商家余额不足不得先批准 |
+| 退款 → 钱包 | RefundSplit reversePayment(RefundCommand command) | 传申请号、支付快照和累计批准额，按原来源退回，确认后商家本金可扣至负数 |
 | 退款 → 积分 | Adjustment adjustForRefund(RefundContext context) | PointRefundService 调用后返回本次净退款、实际返还及撤销积分、扣回金额和关联补差。钱包与积分同事务，详见联调说明 |
 | 订单等 → 事件 | PointRewardService.append(userId, orderId, originalPaid, completedAt) | 在原事务写入待处理事件，返回事件号，不同步执行奖励 |
 | 消费者 → 积分 | PointRewardService.process(orderId) | 按完成时规则计算原奖励，扣除累计应撤销数。重复消费无副作用 |
@@ -28,7 +28,7 @@ Actor 来源为服务端已认证身份，禁止信任客户端提交的角色�
 - 统一顺序建议为幂等占位 → 订单 → 退款单 → 钱包按 ID 升序 → 相关冻结或债务 → 商城商品 → 积分账户 → 批次按到期和 ID 排序。跳过无关资源。查询报价不持有长期锁，消费者不得反向获取订单锁。
 - 同一调用者、方法、实际目标和键下，先核对请求摘要。同参成功重放首次结果，异参返回 IDEMPOTENCY_CONFLICT，处理中返回 REQUEST_IN_PROGRESS。唯一索引与无等待锁策略需在 PostgreSQL 验证。成功结果与业务写入同事务。换键仍要检查订单、申请和事件来源的唯一性。
 - 支付由结算服务开启事务，先按顺序锁资源，复核报价后执行钱包和积分操作。过期报价、余额不足、批次失效及条件更新失败回滚全部写入。重试须重跑整个事务。严禁对其中单项扣款独立提交。
-- 退款资金不足时不提交 APPROVED。回滚资金操作后，在受保护的待处理状态上记录原因，条件更新避免覆盖另一审批者的终态。提现通道调用在冻结事务提交后执行，回调与对账共用终态条件更新。
+- 确认后退款允许商家本金为负，交易失败则回滚审批和资金操作。提现通道调用在冻结事务提交后执行，回调与对账共用终态条件更新。
 - 失败统一映射 [HTTP 契约 §2](api-v2.0.md) 的业务错误码和 traceId。日志不含请求体。统计、通知和重试不参与资金事务。
 
 ## 3. 事件样例与重放

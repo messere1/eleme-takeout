@@ -16,7 +16,15 @@ public class MonitorController {
     private final ApiMetrics metrics;
     private final AlertService alerts;
 
-    public MonitorController(ApiMetrics metrics, AlertService alerts) {
+    private final WalletMonitor walletMonitor;
+
+    @GetMapping("/wallet-alerts")
+    ApiResponse<?> walletAlerts(@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        return ApiResponse.success(walletMonitor.report(new PageRequest(page,size)));
+    }
+
+    public MonitorController(ApiMetrics metrics, AlertService alerts, WalletMonitor walletMonitor) {
+        this.walletMonitor = walletMonitor;
         this.metrics = metrics;
         this.alerts = alerts;
     }

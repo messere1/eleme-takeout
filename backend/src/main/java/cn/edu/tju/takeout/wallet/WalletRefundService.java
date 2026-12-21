@@ -39,6 +39,16 @@ class WalletRefundService {
         var order=checkout.order(user,orderId);
         if (!"PAID".equals(order.getPaymentStatus())) throw BusinessException.conflict("订单未支付");
         var payment=checkout.payment(orderId);
+        // 与注销串行。等待锁的时间也计入申请期限，受限钱包仍可退款。
+        try {
+            store.lockOrderWallets(user,number(payment,"merchant_id"));
+        } catch (BusinessException ex) {
+            if (!"RESOURCE_NOT_FOUND".equals(ex.code())) throw ex;
+            throw BusinessException.conflict("交易一方钱包已注销或不存在，无法申请退款");
+        }
+        var appliedAt = store.clock.instant();
+        if ("COMPLETED".equals(order.getStatus()))
+            RefundWindow.checkApplication(store,(String)payment.get("tx_id"),appliedAt);
         long reserved=store.db.queryForObject("""
                 SELECT COALESCE(SUM(amount),0) FROM wallet_refunds WHERE order_id=? AND status<>'REJECTED'
                 """,Long.class,orderId);
@@ -55,7 +65,7 @@ class WalletRefundService {
             statement.setLong(4,request);
             statement.setString(5,reason);
             statement.setString(6,evidence.toString());
-            statement.setTimestamp(7,java.sql.Timestamp.from(store.clock.instant()));
+            statement.setTimestamp(7,java.sql.Timestamp.from(appliedAt));
             return statement;
         },keys);
         return view(find(keys.getKey().longValue()));
@@ -115,16 +125,7 @@ class WalletRefundService {
     }
 
     Object approve(WalletCommands commands,UserPrincipal actor,String id,String key,JsonNode body) {
-        try {
-            return commands.run(actor,"approve/"+id,key,body,()->decide(actor,id,body));
-        } catch (BusinessException e) {
-            // 资金事务已回滚，仅对仍待审的申请记录失败原因，允许商家补款后重试。
-            if ("INSUFFICIENT_FUNDS".equals(e.code())) {
-                store.db.update("UPDATE wallet_refunds SET failure_reason=? WHERE id=? AND status='PENDING'",
-                        "商家可用本金不足",parse(id));
-            }
-            throw e;
-        }
+        return commands.run(actor,"approve/"+id,key,body,()->decide(actor,id,body));
     }
 
     private Object decide(UserPrincipal actor,String id,JsonNode body) {
@@ -158,10 +159,10 @@ class WalletRefundService {
         var p=checkout.payment(order);
         long paid=number(p,"paid"),before=number(p,"refunded");
         if (before+amount>paid) throw BusinessException.conflict("超出可退款金额");
-        var pair=store.pair(store.owner("MERCHANT",number(p,"merchant_id")),store.owner("CUSTOMER",user));
-        var seller=pair.from();
-        var buyer=pair.to();
-        if (completed) seller.debit(amount,0);
+        var wallets = store.lockOrderWallets(user, number(p,"merchant_id"));
+        var buyer = wallets.customer();
+        var seller = wallets.merchant();
+        if (completed) seller.refundSettledOrder(amount);
         else seller.unfreeze(amount);
         credit.accrue(buyer);
         var change=points.adjustForRefund(new PointRefundService.RefundContext(user,order,refund,yuan(paid),yuan(amount)));
@@ -173,15 +174,23 @@ class WalletRefundService {
         long rewardOffset=Math.min(reward,recovered-cashOffset);
         long unpaidOffset=recovered-cashOffset-rewardOffset;
         cash+=credit.cancelDebt(buyer,order,debt-unpaidOffset);
-        buyer.credit(cash-cashOffset+extra,reward-rewardOffset);
-        store.restoreBonus(order,reward-rewardOffset);
+        long bonusRefund = reward-rewardOffset;
+        long asPrincipal = store.restoreBonus(order,bonusRefund);
+        buyer.credit(cash-cashOffset+extra+asPrincipal,bonusRefund-asPrincipal);
+        store.db.update("UPDATE wallet_payments SET refunded=refunded+? WHERE order_id=?",amount,order);
+        long removed=store.pool.afterRefund(buyer.id,(String)p.get("bonus_group"));
+        if (removed>0) {
+            buyer.debit(0,removed);
+            store.record("BONUS_RECOVERY",removed,buyer.id,"PLATFORM","refund-"+refund,(String)p.get("tx_id"));
+        }
         store.save(seller);
         store.save(buyer);
         long net=cents(change.walletRefundedAmount());
         String tx=store.record("REFUND",net,seller.id,buyer.id,""+refund,(String)p.get("tx_id"));
+        store.postPrincipal(buyer.id,tx,cash-cashOffset+extra+asPrincipal);
+        store.postPrincipal(seller.id,tx,completed ? -amount : 0);
         if (recovered>0) store.record("REFUND",recovered,seller.id,"PLATFORM","recover-"+refund,tx);
         if (extra>0) store.record("REFUND",extra,"PLATFORM",buyer.id,"credit-"+refund,tx);
-        store.db.update("UPDATE wallet_payments SET refunded=refunded+? WHERE order_id=?",amount,order);
         store.db.update("""
                 UPDATE wallet_refunds SET net=?,recovered=?,compensation=?,returned_points=?,revoked_points=?,tx_id=?
                 WHERE id=?

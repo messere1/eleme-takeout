@@ -9,9 +9,11 @@ class WalletTasks {
     private final WalletService service;
     private final WalletStore store;
     private final String outcome;
+    private final WalletReconciliationService checks;
 
-    WalletTasks(WalletService service,WalletStore store,@Value("${takeout.wallet.channel:SUCCESS}") String outcome) {
+    WalletTasks(WalletService service,WalletStore store,WalletReconciliationService checks,@Value("${takeout.wallet.channel:SUCCESS}") String outcome) {
         this.service=service;
+        this.checks=checks;
         this.store=store;
         this.outcome=outcome;
     }
@@ -23,6 +25,17 @@ class WalletTasks {
                 SELECT id FROM wallet_withdrawals WHERE status='PENDING' ORDER BY created_at LIMIT 50
                 """,String.class)) {
             service.reconcile(request,"SUCCESS".equals(outcome));
+        }
+    }
+
+    @Scheduled(initialDelayString="${takeout.wallet.check-ms:300000}",fixedDelayString="${takeout.wallet.check-ms:300000}")
+    public void reconcileBalances() {
+        for (String id:store.db.queryForList("SELECT id FROM wallets ORDER BY id",String.class)) {
+            try {
+                checks.check(id);
+            } catch (RuntimeException ex) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).error("钱包 {} 对账任务失败",id,ex);
+            }
         }
     }
 

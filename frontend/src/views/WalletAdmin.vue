@@ -6,6 +6,12 @@ import './wallet.css'
 
 const list = ref({})
 const rules = ref([])
+const alerts = ref({})
+async function loadAlerts(page = 1) {
+  try {
+    alerts.value = await readWallet('/admin/wallet-alerts', { page, size: 8 })
+  } catch (error) { message.value = error.message }
+}
 const selected = ref(null)
 const reason = ref('')
 const policy = ref({})
@@ -44,12 +50,24 @@ async function save(action) {
   } catch (error) { message.value = error.message }
   finally { busy.value = false }
 }
-onMounted(() => load())
+onMounted(() => { load(); loadAlerts() })
 </script>
 <template>
   <main class="wallet-page">
     <h2>钱包管理</h2>
     <p role="status">{{ message }}</p>
+    <section>
+      <h3>欠款与对账告警 <button @click="loadAlerts()">刷新</button></h3>
+      <p v-if="alerts.total === 0">暂无告警</p>
+      <article v-for="row in alerts.items" :key="row.walletId">
+        {{ row.role === 'MERCHANT' ? '商家' : '顾客' }} #{{ row.ownerId }}
+        <strong v-if="row.deadline">{{ row.suspended ? '已暂停新单' : '欠款超限' }}</strong>
+        <p v-if="row.deadline">本金 ¥{{ row.principal }} · 欠款限额 ¥{{ row.debtLimit }} · 补足期限 {{ new Date(row.deadline).toLocaleString() }}</p>
+        <p v-if="row.issues">{{ row.issues }}</p>
+      </article>
+      <button v-if="alerts.page > 1" @click="loadAlerts(alerts.page - 1)">上一页</button>
+      <button v-if="alerts.page < alerts.totalPages" @click="loadAlerts(alerts.page + 1)">下一页</button>
+    </section>
     <section>
       <h3>充值与提现规则</h3>
       <form @submit.prevent="save('rule')">
@@ -68,10 +86,11 @@ onMounted(() => load())
         {{ row.ownerType === 'CUSTOMER' ? '顾客' : '商家' }} #{{ row.ownerId }} · {{ row.status === 'ACTIVE' ? '正常' : '受限' }}
         <small>{{ row.walletId }}</small>
         <template v-if="selected?.walletId === row.walletId">
+          <p>奖励额度 ¥{{ row.creditPolicy.creditReward }} · 总额度 ¥{{ row.creditPolicy.totalCreditLimit }}</p>
           <form @submit.prevent="save('credit-policy')">
             <label><input type="checkbox" v-model="policy.vip"> VIP</label>
-            <label>额度（元） <input required v-model="policy.creditLimit"></label>
-            <label>宽限天数 <input required type="number" min="1" max="365" v-model.number="policy.graceDays"></label>
+            <label>基础额度（元） <input required v-model="policy.creditLimit"></label>
+            <label>免息天数 <input required type="number" min="1" max="365" v-model.number="policy.graceDays"></label>
             <label>日利率（基点） <input required type="number" min="0" max="1000" v-model.number="policy.dailyInterestBps"></label>
             <button :disabled="busy">保存授信</button>
           </form>

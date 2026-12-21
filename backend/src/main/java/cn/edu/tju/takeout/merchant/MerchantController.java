@@ -42,8 +42,9 @@ public class MerchantController {
     }
 
     @DeleteMapping("/me")
-    public ApiResponse<Void> delete(@AuthenticationPrincipal UserPrincipal principal) {
-        merchantService.deleteMe(principal.userId());
+    public ApiResponse<Void> delete(@AuthenticationPrincipal UserPrincipal principal,
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String forfeitBonus) {
+        merchantService.deleteMe(principal.userId(),forfeitBonus);
         return ApiResponse.success(null);
     }
 }

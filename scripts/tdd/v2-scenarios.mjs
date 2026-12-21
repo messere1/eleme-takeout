@@ -27,10 +27,6 @@ const conflicts = [
   ['W05-NET-ZERO', 'W05', 409, 'BUSINESS_CONFLICT'],
   ['W05-UNAVAILABLE', 'W05', 503, 'SERVICE_UNAVAILABLE'],
   ['W06-FOREIGN', 'W06', 403, 'FORBIDDEN'],
-  ['W07-SELF', 'W07', 400, 'VALIDATION_ERROR'],
-  ['W07-RESTRICTED-FROM', 'W07', 409, 'WALLET_RESTRICTED'],
-  ['W07-RESTRICTED-TO', 'W07', 409, 'WALLET_RESTRICTED'],
-  ['W07-INSUFFICIENT', 'W07', 409, 'INSUFFICIENT_FUNDS'],
   ['W08-NO-WALLET', 'W08', 404, 'RESOURCE_NOT_FOUND'],
   ['W08-NO-DEBT', 'W08', 409, 'BUSINESS_CONFLICT'],
   ['W08-OVERPAY', 'W08', 409, 'BUSINESS_CONFLICT'],
@@ -100,33 +96,14 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     return success(route, await request(route, options), options)
   }
 
-  test('W-FLOW 转账双方余额、流水、同键重放与拒绝回滚', async () => {
-    const body = { amount: '10.00', channel: 'SIMULATED' }
-    const recharge = await send('W04', { body })
-    assert.equal(recharge.status, 'SUCCEEDED')
-    assert.equal(recharge.amount, '10.00')
-    const customerBefore = await send('W01')
-    const merchantBefore = await send('W01', { role: 'MERCHANT' })
-    const transfer = { recipientWalletId: merchantBefore.walletId, amount: '1.00' }
-    const options = { body: transfer, key: randomUUID() }
-    const transaction = await send('W07', options)
-    assert.equal(transaction.type, 'TRANSFER')
-    assert.equal(transaction.fromWalletId, customerBefore.walletId)
-    assert.equal(transaction.toWalletId, merchantBefore.walletId)
-    assert.equal(transaction.amount, '1.00')
-    assert.deepEqual(await send('W07', options), transaction)
-    failure(await request(byId('W07'), { ...options, body: { ...transfer, amount: '2.00' } }), 409, 'IDEMPOTENCY_CONFLICT')
-    const customerAfter = await send('W01')
-    const merchantAfter = await send('W01', { role: 'MERCHANT' })
-    assert.equal(cents(customerBefore.availableAmount) - cents(customerAfter.availableAmount), 100n)
-    assert.equal(cents(merchantAfter.availableAmount) - cents(merchantBefore.availableAmount), 100n)
-    for (const role of ['CUSTOMER', 'MERCHANT']) {
-      const opts = { role, ids: { transactionId: transaction.id } }
-      const stored = await send('W03', opts)
-      assert.equal(stored.id, transaction.id)
-      assert.equal(stored.amount, '1.00')
-      const history = await send('W02', { role, query: { type: 'TRANSFER' } })
-      assert.equal(history.items.filter(row => row.id === transaction.id).length, 1)
+  test('W-FLOW 顾客与商家均不能按钱包号转账', async () => {
+    const customer = await send('W01')
+    const merchant = await send('W01', { role: 'MERCHANT' })
+    for (const [role, target] of [['CUSTOMER', merchant], ['MERCHANT', customer]]) {
+      const result = await request({ method: 'POST', path: '/wallets/me/transfers', key: true }, {
+        role, body: { recipientWalletId: target.walletId, amount: '1.00' },
+      })
+      assert.equal(result.status, 404)
     }
   })
 
@@ -199,7 +176,17 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     assert.equal(quote.payableAmount, '18.50')
     const merchant = { role: 'MERCHANT' }
     const before = await send('W01', merchant)
-    const payment = await send('O02', { ids, body: { quoteId: quote.quoteId, method: 'WALLET' } })
+    const options = { ids, key: randomUUID(), body: { quoteId: quote.quoteId, method: 'WALLET' } }
+    const payment = await send('O02', options)
+    assert.deepEqual(await send('O02', options), payment)
+    const buyer = await send('W01')
+    for (const role of ['CUSTOMER', 'MERCHANT']) {
+      const entry = await send('W03', { role, ids: { transactionId: payment.walletTransactionId } })
+      assert.equal(entry.type, 'ORDER_PAYMENT')
+      assert.equal(entry.fromWalletId, buyer.walletId)
+      assert.equal(entry.toWalletId, before.walletId)
+      assert.equal(entry.amount, payment.paidAmount)
+    }
     assert.equal(payment.paymentStatus, 'PAID')
     assert.equal(payment.orderStatus, 'CREATED')
     assert.equal(payment.paidAmount, '18.50')
@@ -283,7 +270,6 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     ['O02-RACE-PAY', 'O02', 'BUSINESS_CONFLICT'],
     ['O10-RACE-APPROVE', 'O10', 'BUSINESS_CONFLICT'],
     ['P05-RACE-STOCK', 'P05', 'BUSINESS_CONFLICT'],
-    ['W07-RACE-BALANCE', 'W07', 'INSUFFICIENT_FUNDS'],
   ]
   for (const [name, id, code] of races) {
     const setup = fixture.races?.[name]
@@ -354,7 +340,6 @@ export function registerV2Scenarios({ fixture, request, failure, success, envelo
     ['W-WITHDRAW-SPENT-BONUS', ['W05'], ['W01', 'W02', 'W06']],
     ['W-WITHDRAW-ROUNDING-TAIL', ['W05'], ['W01', 'W02', 'W06']],
     ['W-WITHDRAW-FAILED-REVERSAL', [], ['W01', 'W02', 'W06']],
-    ['W-TRANSFER-BOTH-SIDES', ['W07'], ['W01', 'W02']],
     ['W-REPAY-INTEREST-FIRST', ['W08'], ['W01', 'W02']],
     ['W-GRACE-NO-INTEREST', [], ['W01', 'W02']],
     ['W-OVERDUE-INTEREST-ONCE', [], ['W01', 'W02']],
