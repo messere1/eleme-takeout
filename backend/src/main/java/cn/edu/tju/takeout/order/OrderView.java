@@ -20,6 +20,11 @@ public record OrderView(
                 null, null, null, null, null, null, null, "LEGACY", "NONE");
     }
 
+    @com.fasterxml.jackson.annotation.JsonProperty("orderType")
+    public String getOrderType() {
+        return orderNo != null && orderNo.startsWith("PX") ? "POINTS_REDEMPTION" : "NORMAL";
+    }
+
     public static OrderView from(Order order, List<OrderItem> items) {
         return new OrderView(
                 order.getId(), order.getOrderNo(), order.getShopId(), order.getTotalAmount(),

@@ -41,12 +41,10 @@ function redeem(item) {
     <p v-else-if="!items.length" class="muted" data-testid="mall-empty">暂无可兑换商品</p>
     <div v-else class="mall-grid">
       <article v-for="item in items" :key="item.itemId" :data-testid="`mall-${item.itemId}`" class="mall-card" :class="{ off: !item.enabled || Number(item.stock) <= 0 }">
-        <div class="mall-emoji">🎁</div>
+        <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.name" style="width:100%;height:112px;object-fit:cover;border-radius:8px" />
+        <small>{{ item.shopName }}</small>
         <h4>{{ item.name }}</h4>
         <p class="mall-price">{{ formatInteger(item.pointsPrice) }} 积分</p>
-        <p v-if="item.couponAmount" class="mall-coupon">
-          红包 ¥{{ Number(item.couponAmount).toFixed(0) }}<span v-if="Number(item.minSpend) > 0"> · 满 {{ Number(item.minSpend).toFixed(0) }} 可用</span>
-        </p>
         <p class="mall-stock">库存 {{ formatInteger(item.stock) }}<span v-if="!item.enabled"> · 已下架</span></p>
         <div class="mall-actions">
           <input
@@ -100,9 +98,6 @@ function redeem(item) {
 .mall-card.off {
   opacity: 0.55;
 }
-.mall-emoji {
-  font-size: 1.6rem;
-}
 .mall-card h4 {
   margin: 0;
   font-size: 0.92rem;
@@ -112,11 +107,6 @@ function redeem(item) {
   margin: 0;
   color: #ff5000;
   font-weight: 700;
-}
-.mall-coupon {
-  margin: 0.15rem 0 0;
-  font-size: 0.78rem;
-  color: #ff5000;
 }
 .mall-stock {
   margin: 0;

@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder } from '@/api/order'
 import { describeError, isConflict } from '@/api/v2/client'
-import { getOrderReview, getReviewTags, submitReview } from '@/api/v2/reviews'
+import { getOrderReview, getReviewTags, mockReviews, submitReview } from '@/api/v2/reviews'
 import ReviewImages from '@/components/ReviewImages.vue'
 import { formatMoney } from '@/utils/format'
 
@@ -28,7 +28,7 @@ const done = ref(false)
 const SCORE_TEXT = { 5: '非常满意', 4: '满意', 3: '一般', 2: '不满意', 1: '很差' }
 const contentLength = computed(() => content.value.trim().length)
 const canSubmit = computed(
-  () => !submitting.value && score.value >= 1 && contentLength.value >= 5 && contentLength.value <= 500,
+  () => !submitting.value && score.value >= 1 && contentLength.value >= 1 && contentLength.value <= 500,
 )
 
 function toggleTag(tag) {
@@ -42,9 +42,9 @@ async function load() {
   error.value = ''
   try {
     const [o, review, tagList] = await Promise.all([
-      getOrder(orderId.value).catch(() => null),
-      getOrderReview(orderId.value).catch(() => null),
-      getReviewTags().catch(() => []),
+      getOrder(orderId.value),
+      getOrderReview(orderId.value),
+      mockReviews ? getReviewTags().catch(() => []) : [],
     ])
     order.value = o
     existing.value = review
@@ -74,6 +74,7 @@ async function submit() {
     // 409 = 已经评价过，直接刷新成只读态
     if (isConflict(e)) {
       existing.value = await getOrderReview(orderId.value).catch(() => null)
+      if (!existing.value) error.value = describeError(e)
     } else {
       error.value = describeError(e)
     }
@@ -94,11 +95,14 @@ onMounted(load)
     </p>
 
     <p v-if="loading" class="muted">加载中…</p>
-    <p v-else-if="error" class="error" data-testid="review-error">{{ error }}</p>
+    <p v-if="error" class="error" data-testid="review-error">{{ error }}</p>
 
-    <template v-else-if="existing">
+    <template v-if="existing">
       <div class="done-card" data-testid="review-existing">
         <p class="done-title">{{ done ? '评价成功，感谢你的反馈！' : '你已经评价过这笔订单' }}</p>
+        <p v-if="done && !mockReviews && order?.orderType !== 'POINTS_REDEMPTION'" class="muted">
+          评价奖励按当前规则自动发放，稍后可在<RouterLink to="/points">积分中心</RouterLink>查看。
+        </p>
         <p class="stars">{{ '★★★★★'.slice(0, existing.score) }}<span class="dim">{{ '★★★★★'.slice(existing.score) }}</span></p>
         <p class="done-content">{{ existing.content }}</p>
         <p v-if="existing.tags?.length" class="tags">{{ existing.tags.join(' · ') }}</p>
@@ -117,7 +121,7 @@ onMounted(load)
       </div>
     </template>
 
-    <template v-else>
+    <template v-else-if="!loading && order">
       <div class="score-row" data-testid="review-score">
         <button
           v-for="n in 5"
@@ -131,7 +135,7 @@ onMounted(load)
         <span class="score-text">{{ SCORE_TEXT[score] }}</span>
       </div>
 
-      <div class="tag-row">
+      <div v-if="tags.length" class="tag-row">
         <button
           v-for="tag in tags"
           :key="tag"
@@ -148,16 +152,16 @@ onMounted(load)
         data-testid="review-content"
         maxlength="500"
         rows="5"
-        placeholder="说说这份外卖的味道、分量、配送速度…（5–500 字）"
+        placeholder="说说这份外卖的味道、分量、配送速度…（1–500 字）"
       />
       <p class="counter">{{ contentLength }} / 500</p>
 
-      <div class="images-block" data-testid="review-images">
+      <div v-if="mockReviews" class="images-block" data-testid="review-images">
         <p class="images-label">上传图片（选填）</p>
         <ReviewImages v-model="images" :max="3" :disabled="submitting" />
       </div>
 
-      <label class="anon">
+      <label v-if="mockReviews" class="anon">
         <input v-model="anonymous" type="checkbox" data-testid="review-anonymous" />
         匿名评价（商家看不到你的昵称）
       </label>

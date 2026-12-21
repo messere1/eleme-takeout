@@ -15,6 +15,9 @@ interface ReviewMapper {
     @Select("SELECT nextval('point_ids')")
     long nextId();
 
+    @Select("SELECT EXISTS(SELECT 1 FROM point_redemptions WHERE order_id=#{order})")
+    boolean isRedemption(long order);
+
     @Insert("""
             INSERT INTO order_reviews(id,order_id,user_id,shop_id,rating,content,created_at,next_attempt)
             VALUES(#{id},#{order},#{user},#{shop},#{rating},#{content},#{now},#{now})
@@ -45,8 +48,12 @@ interface ReviewMapper {
     @Update("UPDATE order_reviews SET reward_state='DONE' WHERE id=#{id}")
     void finish(long id);
 
-    @Update("UPDATE order_reviews SET attempts=attempts+1,next_attempt=#{next},"
-            + "reward_state=CASE WHEN attempts>=4 THEN 'FAILED' ELSE 'PENDING' END "
-            + "WHERE id=#{id} AND reward_state='PENDING' AND attempts=#{attempts}")
-    void retry(long id, int attempts, Instant next);
+    @Update("""
+            UPDATE order_reviews
+            SET next_attempt = #{retryAt},
+                attempts = attempts + 1,
+                reward_state = CASE WHEN attempts >= 4 THEN 'FAILED' ELSE 'PENDING' END
+            WHERE id = #{id} AND reward_state = 'PENDING' AND attempts = #{attempts}
+            """)
+    void retry(long id, int attempts, Instant retryAt);
 }

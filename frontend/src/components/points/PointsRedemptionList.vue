@@ -21,7 +21,7 @@ defineProps({
         </div>
         <div class="entry-meta">
           <span>{{ formatDateTime(record.createdAt, '—') }}</span>
-          <span>{{ record.status === 'SUCCEEDED' ? '已完成' : record.status }}</span>
+          <RouterLink :to="`/orders/${record.orderId}`">查看订单 ›</RouterLink>
         </div>
       </li>
     </ul>

@@ -2,7 +2,7 @@
 // 积分中心（SRS V2.0 §7.5 / FR-P）：概览 + 明细 + 批次 + 商城兑换 + 兑换记录。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { describeError } from '@/api/v2/client'
+import { describeError, newIdempotencyKey } from '@/api/v2/client'
 import {
   getMyPoints,
   listMallItems,
@@ -58,7 +58,13 @@ const redemptionError = ref('')
 const redeeming = ref(0)
 const message = ref('')
 const messageError = ref(false)
-const issuedCoupon = ref(false)
+const redeemedOrder = ref(null)
+const delivery = ref({ recipientName: '', recipientPhone: '', deliveryAddress: '' })
+const mallPage = ref(1)
+const mallPages = ref(1)
+const historyPage = ref(1)
+const historyPages = ref(1)
+let retry = null
 
 async function loadOverview() {
   overviewError.value = ''
@@ -80,11 +86,14 @@ async function loadLots() {
   }
 }
 
-async function loadMall() {
+async function loadMall(page = 1) {
   mallLoading.value = true
   mallError.value = ''
   try {
-    mall.value = (await listMallItems())?.items || []
+    const data = await listMallItems({ page, size: 12 })
+    mall.value = data.items
+    mallPage.value = page
+    mallPages.value = data.totalPages
   } catch (error) {
     mall.value = []
     mallError.value = describeError(error)
@@ -93,10 +102,13 @@ async function loadMall() {
   }
 }
 
-async function loadRedemptions() {
+async function loadRedemptions(page = 1) {
   redemptionError.value = ''
   try {
-    redemptions.value = (await listRedemptions())?.items || []
+    const data = await listRedemptions({ page, size: 12 })
+    redemptions.value = data.items
+    historyPage.value = page
+    historyPages.value = data.totalPages
   } catch (error) {
     redemptions.value = []
     redemptionError.value = describeError(error)
@@ -113,15 +125,30 @@ async function loadTab() {
 
 async function redeem({ item, quantity }) {
   if (!canRedeemItem(item, redeeming.value)) return
+  redeemedOrder.value = null
+  messageError.value = true
+  if (!delivery.value.recipientName || !delivery.value.deliveryAddress || !/^1[3-9]\d{9}$/.test(delivery.value.recipientPhone)) {
+    message.value = '请填写收货人、正确的手机号和配送地址'
+    return
+  }
+  const total = item.pointsPrice * quantity
+  if (total > overview.value?.availablePoints) {
+    message.value = '可用积分不足'
+    return
+  }
+  if (!window.confirm(`确认使用 ${total} 积分兑换「${item.name}」×${quantity}，配送至 ${delivery.value.deliveryAddress}？`)) return
   redeeming.value = item.itemId
   message.value = ''
   try {
-    const data = await postRedemption({ itemId: item.itemId, quantity })
-    issuedCoupon.value = Boolean(data.coupon)
+    const body = { itemId: item.itemId, quantity, pointsPrice: item.pointsPrice, ...delivery.value }
+    const signature = JSON.stringify(body)
+    if (retry?.signature !== signature) retry = { signature, key: newIdempotencyKey() }
+    const data = await postRedemption(body, retry.key)
+    retry = null
+    redeemedOrder.value = data.orderId
     message.value = `已兑换「${data.itemName || item.name}」×${data.quantity}，消耗 ${formatInteger(data.usedPoints)} 积分`
-      + (data.coupon ? '，红包已放入「红包卡券」' : '')
     messageError.value = false
-    await Promise.all([loadOverview(), loadMall()])
+    await Promise.all([loadOverview(), loadMall(mallPage.value)])
     if (tab.value === 'redemptions') await loadRedemptions()
   } catch (error) {
     message.value = describeError(error)
@@ -176,7 +203,7 @@ onMounted(async () => {
 
     <p v-if="message" class="feedback" :class="{ bad: messageError }" data-testid="points-message">
       {{ message }}
-      <RouterLink v-if="issuedCoupon" to="/coupons" class="feedback-link" data-testid="points-goto-coupons">查看红包 ›</RouterLink>
+      <RouterLink v-if="redeemedOrder" :to="`/orders/${redeemedOrder}`" class="feedback-link">查看配送订单 ›</RouterLink>
     </p>
 
     <PointsEntryList
@@ -192,19 +219,39 @@ onMounted(async () => {
       @next="loadEntries(entryPage + 1)"
     />
     <PointsLotList v-else-if="tab === 'lots'" :lots="lots" :error="lotsError" />
+    <template v-else-if="tab === 'mall'">
+      <section class="delivery">
+        <strong>收货信息</strong>
+        <input v-model.trim="delivery.recipientName" maxlength="50" placeholder="收货人" aria-label="收货人" />
+        <input v-model.trim="delivery.recipientPhone" maxlength="11" type="tel" placeholder="手机号码" aria-label="手机号码" />
+        <input v-model.trim="delivery.deliveryAddress" maxlength="255" placeholder="详细配送地址" aria-label="详细配送地址" />
+        <small>仅扣积分，免配送费。兑换订单及评价不再奖励积分。</small>
+      </section>
     <PointsMall
-      v-else-if="tab === 'mall'"
       :items="mall"
       :loading="mallLoading"
       :error="mallError"
       :redeeming="redeeming"
       @redeem="redeem"
     />
-    <PointsRedemptionList v-else :items="redemptions" :error="redemptionError" />
+      <nav v-if="mallPages > 1" class="tabs">
+        <button :disabled="mallPage <= 1 || mallLoading" @click="loadMall(mallPage-1)">上一页</button>
+        <button :disabled="mallPage >= mallPages || mallLoading" @click="loadMall(mallPage+1)">下一页</button>
+      </nav>
+    </template>
+    <template v-else>
+      <PointsRedemptionList :items="redemptions" :error="redemptionError" />
+      <nav v-if="historyPages > 1" class="tabs">
+        <button :disabled="historyPage <= 1" @click="loadRedemptions(historyPage-1)">上一页</button>
+        <button :disabled="historyPage >= historyPages" @click="loadRedemptions(historyPage+1)">下一页</button>
+      </nav>
+    </template>
   </section>
 </template>
 
 <style scoped>
+.delivery { display: grid; gap: 10px; background: white; padding: 18px; border-radius: 14px; margin-bottom: 14px; }
+.delivery input { padding: 10px; border: 1px solid #ddd; border-radius: 8px; min-width: 0; }
 .points-page {
   max-width: 46rem;
   margin: 0 auto;
@@ -302,11 +349,6 @@ onMounted(async () => {
   background: #fff7f5;
   border-color: #ffd9cc;
   color: #b3261e;
-}
-.muted {
-  color: #aaa;
-  text-align: center;
-  margin: 0;
 }
 .error-box {
   margin: 0;

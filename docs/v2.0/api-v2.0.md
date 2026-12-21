@@ -13,7 +13,7 @@ WHERE rule_type = 'POINT' AND rule_id = '123'
 ORDER BY audit_id DESC;
 ```
 
-> 2026-12-19 积分变更见[后端联调说明](points-backend.md)。本轮只做订单抵扣，商城为历史规划。确认收货后异步发放，退款按历史实际优惠扣回，停止新增待冲抵积分。V2 钱包结算已接入，详见[钱包实现与验证记录](wallet-backend.md)。
+> 普通订单见[积分联调说明](points-backend.md)及[钱包实现与验证记录](wallet-backend.md)。商品兑换见[积分商城联调](points-mall.md)。
 
 本文件是当前 TDD 基线。候选管理查询与报文示例见 [V2.1 增补提案](api-v2.1.md)，尚未纳入本版接口数量。
 
@@ -30,7 +30,7 @@ ORDER BY audit_id DESC;
 | --- | --- | --- |
 | 二.1 代码重构 | 回归现有接口的路径、权限、字段和业务结果 | 见现有接口清单 |
 | 二.2 虚拟钱包 | 余额、交易、充值提现、规则、冻结解冻、VIP 透支和利息 | §3–4 已接入模拟通道，专项验收进行中 |
-| 二.3 积分管理 | 积分账户、有效期批次、可配置规则、订单抵扣、商城兑换及异步发放 | §4–5 为待实现契约 |
+| 二.3 积分管理 | 积分账户、有效期批次、可配置规则、订单抵扣、商城兑换及异步发放 | §4–5 及积分商城联调说明 |
 | 二.4 API 监控告警 | 按接口统计 TPS、配置阈值、查询告警及独立浏览器看板 | 已接入管理员接口与日志通道，见[监控联调说明](monitor-backend.md) |
 
 充值、提现使用模拟通道。奖励、手续费和授信参数由管理员配置。
@@ -195,13 +195,14 @@ Content-Type: application/json
 | `GET /points/me/entries` | 顾客 | `type?,from?,to?,page?,size?` | Page of PointEntry |
 | `GET /points/me/lots` | 顾客 | `page?,size?` | Page of PointLot，按过期时间升序 |
 | `GET /points/mall/items` | 顾客 | `page?,size?` | Page of MallItem，可兑换商品 |
-| **K** `POST /points/mall/redemptions` | 顾客 | `itemId,quantity`，数量为正整数 | Redemption |
+| **K** `POST /points/mall/redemptions` | 顾客 | `itemId,quantity,pointsPrice,recipientName,recipientPhone,deliveryAddress` | Redemption |
 | `GET /points/mall/redemptions` | 顾客 | `page?,size?` | Page of Redemption，仅本人 |
 | `GET /admin/point-rules` | 管理员 | `kind?,channel?,page?,size?` | Page of PointRule，含历史版本 |
 | **K** `POST /admin/point-rules` | 管理员 | PointRule 写入字段 | PointRule |
 | `PATCH /admin/point-rules/{ruleId}` | 管理员 | `enabled,expectedVersion` | PointRule，新版本即时生效，保留历史 |
-| **K** `POST /admin/points/mall/items` | 管理员 | `name,pointsPrice,stock,enabled` | MallItem |
-| `PATCH /admin/points/mall/items/{itemId}` | 管理员 | `name,pointsPrice,stock,enabled,expectedVersion` | MallItem |
+| `GET /merchant/points/products` | 商家 | `page?,size?` | 本商家商品 |
+| `PATCH /merchant/points/products/{id}` | 商家 | `enabled,pointsPrice,expectedVersion` | MallItem |
+| `GET /merchant/points/orders` | 商家 | `page?,size?` | 本商家兑换订单 |
 
 ### 5.2 字段与规则
 
@@ -211,7 +212,7 @@ Content-Type: application/json
 | PointLot | `id,sourceEntryId,grantedPoints,remainingPoints,expiresAt`。已用或已过期批次不计入可用积分 |
 | PointRule | `ruleId,version,kind,channel,enabled,effectiveFrom,effectiveTo,priority,config`。创建时由服务端生成 ID 和版本。同渠道有效期可重叠，由 `priority` 较大者优先，同优先级取较新版本 |
 | MallItem | `itemId,name,pointsPrice,stock,enabled,version`。名称 1–80 字符，积分单价正整数，库存非负整数 |
-| Redemption | `id,itemId,itemName,quantity,usedPoints,status,createdAt`。扣除库存及积分后为 `SUCCEEDED` |
+| Redemption | `id,orderId,itemId,itemName,quantity,unitPoints,usedPoints,settlementAmount,status,refundStatus,createdAt`。status 跟随订单 |
 
 - `kind=EARN` 时渠道为 `ORDER_COMPLETED/REVIEW_PUBLISHED/CAMPAIGN_COMPLETED`。配置字段 `fixedPoints,pointsPerYuan,validDays`，前两项非负整数，至少一项大于零，有效期 1–3650 天。订单按实付金额乘兑换比例向下取整，再加固定积分，评论和活动使用固定积分。活动可借助规则生效窗口和优先级调整。评论及活动来源仅由相应业务模块产生。
 - `kind=REDEEM` 时渠道为 `ORDER_CHECKOUT`。配置字段 `pointsPerYuan,maxDiscountBps`，转换比率为正整数，比例上限 0–9999。抵扣额按分向下取整且至少保留 0.01 元应付。请求积分超过限额或换算为零时返回 400，余额不足返回 409。商城消费以商城商品积分价为准。
@@ -229,14 +230,13 @@ Content-Type: application/json
 | `GET /admin/point-rules` | 400 `VALIDATION_ERROR`：规则类型、渠道、组合或分页非法 | 无匹配规则返回空页 |
 | `POST /admin/point-rules` | 400 `VALIDATION_ERROR`：类型与渠道不匹配、起止范围非法、缺配置或比例及有效期超限 | 不创建规则 |
 | `PATCH /admin/point-rules/{ruleId}` | 400 `VALIDATION_ERROR`：开关或版本参数非法。404 `RESOURCE_NOT_FOUND`：规则不存在。409 `VERSION_CONFLICT`：版本过期 | 规则版本及当前生效状态不变 |
-| `POST /admin/points/mall/items` | 400 `VALIDATION_ERROR`：名称、单价、库存或开关非法 | 不创建商品 |
-| `PATCH /admin/points/mall/items/{itemId}` | 400 `VALIDATION_ERROR`：名称、单价、库存、开关或版本参数非法。404 `RESOURCE_NOT_FOUND`：商品不存在。409 `VERSION_CONFLICT`：版本过期 | 商品和库存不变 |
+| `PATCH /merchant/points/products/{id}` | 400 参数非法，404 商品不存在或不归属，409 版本过期 | 商品和库存不变 |
 
 发放事件重复时确认已处理，不新增流水。没有适用奖励规则时记为无需发放，可正常结束消费。持久化失败时回滚并重试。事件格式错误或重试耗尽时记录失败和业务编号，待人工核查，不写入部分积分。
 
 ## 6. API 监控告警
 
-> 2026-12-20 后端实现支持 LOG。EMAIL 尚未接入，指定该通道返回 400。独立入口无令牌仅显示说明，管理员携带 Bearer 令牌可读取图表。管理后台页面另行开发。
+> 2026-12-20 后端实现支持 LOG。EMAIL 尚未接入，指定该通道返回 400。独立入口无令牌仅显示说明，管理员携带 Bearer 令牌可读取图表。管理员通过 `/admin/monitor` 查看趋势、维护规则和查询告警。
 
 ### 6.1 统计与展示
 
@@ -248,6 +248,8 @@ Content-Type: application/json
 
 | 方法及路径 | 角色 | 请求 | 成功 data |
 | --- | --- | --- | --- |
+| `GET /admin/api-alert-options` | 管理员 | 无 | routes 为 method、route 列表，metrics 和 channels 为已注册名称列表 |
+| `GET /admin/api-metrics/live` | 管理员 | 无 | end 为不包含的整秒终点，tps 为按时间升序的 60 个全站每秒请求数，requests、clientErrors、serverErrors 为同期总数 |
 | `GET /admin/api-metrics` | 管理员 | `from?,to?,method?,route?,bucketSeconds?,page?,size?`。默认最近 15 分钟、60 秒桶，支持 1/10/60/300 秒桶 | Page of MetricBucket |
 | `GET /admin/api-alert-rules` | 管理员 | `page?,size?` | Page of AlertRule |
 | **K** `POST /admin/api-alert-rules` | 管理员 | AlertRule 写入字段 | AlertRule |
@@ -258,7 +260,7 @@ Content-Type: application/json
 | 对象 | 字段 |
 | --- | --- |
 | MetricBucket | `method,route,bucketStart,bucketSeconds,requestCount,clientErrorCount,serverErrorCount,avgTps,peakTps` |
-| AlertRule | `ruleId,version,method,route,metric,threshold,cooldownSeconds,channels,enabled`。标识和版本由服务端生成。首期 `metric=TPS`，整数阈值 ≥1，冷却 1–86400 秒。通道可选 `LOG/EMAIL`，至少一个。路由须为已注册接口 |
+| AlertRule | `ruleId,version,method,route,metric,threshold,cooldownSeconds,channels,enabled`。标识和版本由服务端生成。首期 `metric=TPS`，整数阈值 ≥1，冷却 1–86400 秒。通道从 api-alert-options 返回的 channels 中选取，至少一个。路由须为已注册接口 |
 | AlertEvent | `eventId,ruleId,method,route,metric,observedValue,threshold,triggeredAt,deliveries`。`deliveries` 每项包括 `channel,status,attempts,lastAttemptAt`，状态 `PENDING/SENT/FAILED` |
 
 查询最多覆盖 24 小时，按桶时间倒序，同桶按方法与路由排序。邮件收件配置由部署维护。邮件未配置时拒绝启用该通道，通道投递失败记录状态并重试，不影响业务接口结果。统计指标判断和通知发送分别预留扩展点，新增告警条件或通知方式时沿用规则与事件模型。

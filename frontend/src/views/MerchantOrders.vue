@@ -125,7 +125,7 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
           class="order-row"
         >
           <div class="order-main">
-            <span class="order-no">{{ order.orderNo }}</span>
+            <span class="order-no">{{ order.orderType === 'POINTS_REDEMPTION' ? '积分兑换 · ' : '' }}{{ order.orderNo }}</span>
             <span class="order-status">{{ statusText(order.status) }}</span>
           </div>
           <div class="order-amount">¥{{ formatMoney(order.totalAmount) }}</div>
@@ -185,12 +185,6 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
 }
 .console h2 {
   margin: 0;
-}
-.console-missing {
-  background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.5rem;
-  text-align: center;
 }
 .console-message {
   margin: 0;

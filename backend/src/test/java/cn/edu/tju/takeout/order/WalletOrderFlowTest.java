@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -97,7 +98,8 @@ class WalletOrderFlowTest {
     }
 
     private long balance(String column, String owner) {
-        return db.queryForObject("SELECT "+column+" FROM wallets WHERE id=?", Long.class, owner+id);
+        return Objects.requireNonNull(db.queryForObject("SELECT "+column+" FROM wallets WHERE id=?",
+                Long.class, owner+id), "Missing wallet balance");
     }
 
     private JsonNode refund(String value) throws Exception {
@@ -399,7 +401,8 @@ class WalletOrderFlowTest {
         String withdrawal=withdrawAfterSpendingBonus("750","750.00");
         wallets.reconcile(withdrawal,true);
         // 构造旧版提现，已从赠金收回55元、从本金扣回20元。
-        long lot=db.queryForObject("SELECT id FROM wallet_lots WHERE wallet_id=?",Long.class,"C"+id);
+        long lot=Objects.requireNonNull(db.queryForObject("SELECT id FROM wallet_lots WHERE wallet_id=?",
+                Long.class,"C"+id), "Missing wallet lot");
         db.update("UPDATE wallet_payments SET bonus_group=NULL WHERE order_id=?",id);
         db.update("UPDATE wallet_withdrawals SET deducted=7500,net=73000 WHERE id=?",withdrawal);
         db.update("UPDATE wallet_lots SET reward_left=0 WHERE id=?",lot);
@@ -501,6 +504,79 @@ class WalletOrderFlowTest {
         assertThatThrownBy(() -> reviews.publish(id,id,5,"test")).isInstanceOf(BusinessException.class);
         mvc.perform(post(url+"/confirm").header("Authorization","Bearer "+jwt.issue(""+id,"CUSTOMER"))
                 .header("Idempotency-Key","confirm")).andExpect(status().isConflict());
+    }
+
+    private JsonNode redeemProduct() throws Exception {
+        String merchant = "/api/v2/merchant/points/products/" + id;
+        send(patch(merchant), Map.of("pointsPrice",50,"enabled",true,"expectedVersion",0),"MERCHANT","config");
+        String path = "/api/v2/points/mall/redemptions";
+        var body = Map.of("itemId",id,"pointsPrice",50,"quantity",2,"recipientName","顾客",
+                "recipientPhone","13900001234","deliveryAddress","测试地址");
+        var order = send(post(path),body,"CUSTOMER","mall");
+        assertThat(send(post(path),body,"CUSTOMER","mall")).isEqualTo(order);
+        assertThat(order.path("usedPoints").asLong()).isEqualTo(100);
+        assertThat(points.summary(id).availablePoints()).isZero();
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(db.queryForObject("SELECT frozen FROM wallets WHERE owner_type='MERCHANT' AND owner_id=?",
+                Long.class, id)).isEqualTo(100L);
+        mvc.perform(post(path).header("Authorization","Bearer "+jwt.issue(""+id,"CUSTOMER"))
+                .header("Idempotency-Key","again").contentType("application/json").content(json.writeValueAsBytes(body)))
+                .andExpect(status().isConflict());
+        assertThat(db.queryForObject("select stock from products where id=?",Integer.class,id)).isEqualTo(2);
+        url = "/api/v2/orders/" + order.get("orderId").asLong();
+        return order;
+    }
+
+    @Test
+    void mallOpensMissingMerchantWallet() throws Exception {
+        db.update("DELETE FROM wallets WHERE owner_type='MERCHANT' AND owner_id=?", id);
+        redeemProduct();
+    }
+
+    @Test
+    void mallRefundBeforeAcceptanceReturnsStockAndPoints() throws Exception {
+        redeemProduct();
+        assertThat(refund("1.00").path("pointsReturned").asLong()).isEqualTo(100);
+        assertThat(balance("frozen","M")).isZero();
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(db.queryForObject("select stock from products where id=?",Integer.class,id)).isEqualTo(4);
+    }
+
+    @Test
+    void mallDeliveryAndPartialRefundNeverCashOutPoints() throws Exception {
+        long order = redeemProduct().get("orderId").asLong();
+        service.accept(id,order);
+        riders.claim(id,order);
+        riders.deliver(id,order);
+        postOrder("confirm", Map.of());
+        assertThat(balance("principal","M")).isEqualTo(100);
+        var review = reviews.publish(id,order,5,"test");
+        reviews.reward(review.id());
+        assertThat(points.summary(id).availablePoints()).isZero();
+        assertThat(refund("0.35").path("pointsReturned").asLong()).isEqualTo(35);
+        assertThat(balance("principal","M")).isEqualTo(65);
+        assertThat(refund("0.65").path("walletRefundedAmount").asText()).isEqualTo("0.00");
+        assertThat(balance("principal","M")).isZero();
+        assertThat(balance("principal","C")).isEqualTo(10000);
+        assertThat(points.summary(id).availablePoints()).isEqualTo(100);
+    }
+
+    @Test
+    void completedWalletOrderEarnsReviewPointsOnce() throws Exception {
+        pay();
+        service.accept(id,id);
+        riders.claim(id,id);
+        riders.deliver(id,id);
+        postOrder("confirm",Map.of());
+        rewards.process(id);
+        long before = points.summary(id).availablePoints();
+        var body = Map.of("rating",4,"content","送达及时，味道好");
+        var review = postOrder("review",body);
+        assertThat(review.path("rating").asInt()).isEqualTo(4);
+        assertThat(postOrder("review",body).path("id")).isEqualTo(review.path("id"));
+        reviews.reward(review.get("id").asLong());
+        reviews.reward(review.get("id").asLong());
+        assertThat(points.summary(id).availablePoints()).isEqualTo(before + 5);
     }
 
     @Test

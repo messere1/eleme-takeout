@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-class WalletCommands {
+public class WalletCommands {
     private final WalletStore store;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
@@ -35,7 +35,7 @@ class WalletCommands {
         }
     }
 
-    Object run(UserPrincipal user,String operation,String key,JsonNode body,Supplier<Object> action) {
+    public Object run(UserPrincipal user,String operation,String key,JsonNode body,Supplier<Object> action) {
         if (key==null || !key.matches("[!-~]{1,128}")) throw invalid("Idempotency-Key");
         if (body==null || !body.isObject() || operation.length()>350) throw invalid("请求");
         String scope=user.role()+"/"+user.userId()+"/"+operation.length()+"/"+operation+"/"+key.length()+"/"+key;

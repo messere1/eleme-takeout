@@ -78,9 +78,9 @@ onMounted(() => load(1))
         <div class="avg">
           <strong data-testid="reviews-avg">{{ avgText }}</strong>
           <span class="avg-stars">{{ stars(Math.round(summary.avgScore)) }}</span>
-          <span class="avg-total">共 {{ summary.total }} 条 · 商家已回复 {{ summary.repliedCount }} 条</span>
+          <span class="avg-total">共 {{ summary.total }} 条<span v-if="summary.repliedCount != null"> · 商家已回复 {{ summary.repliedCount }} 条</span></span>
         </div>
-        <div class="bars">
+        <div v-if="summary.counts" class="bars">
           <button
             v-for="n in [5, 4, 3, 2, 1]"
             :key="n"

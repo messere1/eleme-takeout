@@ -61,13 +61,18 @@ describe('评价 API', () => {
     await submitReview(21, { score: 5, content: '很好吃，配送也快', tags: ['味道好'], anonymous: false })
     expect(captured.method).toBe('post')
     expect(captured.url).toBe('/orders/21/review')
-    expect(JSON.parse(captured.data)).toEqual({
-      score: 5,
-      content: '很好吃，配送也快',
-      tags: ['味道好'],
-      anonymous: false,
-    })
+    expect(JSON.parse(captured.data)).toEqual({ rating: 5, content: '很好吃，配送也快' })
     expect(captured.headers['Idempotency-Key']).toBeTruthy()
+  })
+
+  it('真实接口的订单与店铺评价显示正确星级和编号', async () => {
+    const row = { id: 8, rating: 3, content: '不错' }
+    respondWith(200, { code: 0, data: row })
+    expect(await getOrderReview(21)).toMatchObject({ reviewId: 8, score: 3 })
+    respondWith(200, { code: 0, data: { items: [row], total: 1, averageRating: 3 } })
+    expect(await getShopReviews(17)).toMatchObject({
+      items: [{ reviewId: 8, score: 3, anonymous: true }], summary: { total: 1, avgScore: 3 },
+    })
   })
 
   it('订单没有评价时返回 null 而不是抛错', async () => {

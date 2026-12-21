@@ -62,6 +62,7 @@ services:
           -f /migrations/20261221_wallet_credit.sql
           -f /migrations/20261221_wallet_refund_window.sql
           -f /migrations/20261222_wallet_controls.sql
+          -f /migrations/20261221_points_mall.sql
     restart: "no"
 
 volumes:

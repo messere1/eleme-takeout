@@ -115,11 +115,25 @@ public class PointService {
         if (!actual.equals(expected)) {
             throw new BusinessException(HttpStatus.CONFLICT, "QUOTE_EXPIRED", "抵扣规则已变化，请重新结算");
         }
+        return allocate(user, business, actual, now, actual.ruleId(), actual.ruleVersion());
+    }
+
+    @Transactional
+    public long redeemProduct(long user, long order, long points) {
+        if (points <= 0) throw BusinessException.validation("兑换积分必须为正数");
+        lock(user);
+        Instant now = clock.instant();
+        if (ledger.balance(user, now) < points) throw insufficient();
+        return allocate(user, "pay:" + order, new Discount(points, BigDecimal.valueOf(points, 2), 0, 0),
+                now, null, null);
+    }
+
+    private long allocate(long user, String business, Discount actual, Instant now, Long rule, Integer version) {
         long left = actual.pointsToUse();
         if (left == 0) return 0;
         long entry = ledger.nextId();
         ledger.entry(entry, user, "SPEND", -left, ledger.balance(user, now)-left, business,
-                actual.ruleId(), actual.ruleVersion(), now);
+                rule, version, now);
         BigDecimal allocated = BigDecimal.ZERO;
         for (var lot : ledger.lockLots(user)) {
             if (!lot.expiresAt().isAfter(now)) continue;

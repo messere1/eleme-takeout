@@ -29,6 +29,16 @@ public class MonitorController {
         this.alerts = alerts;
     }
 
+    @GetMapping("/api-alert-options")
+    ApiResponse<?> options() {
+        return ApiResponse.success(alerts.options());
+    }
+
+    @GetMapping("/api-metrics/live")
+    ApiResponse<?> live() {
+        return ApiResponse.success(metrics.live());
+    }
+
     @GetMapping("/api-metrics")
     ApiResponse<?> metrics(@RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
             @RequestParam(required = false) String method, @RequestParam(required = false) String route,

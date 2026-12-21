@@ -50,6 +50,11 @@ public class AlertService {
         this.channels = channels;
     }
 
+    Map<String, Object> options() {
+        return Map.of("routes", samples.routes(), "channels", channels.keySet().stream().sorted().toList(),
+                "metrics", metrics.keySet().stream().sorted().toList());
+    }
+
     private Rule rule(ResultSet rs, int index) throws SQLException {
         return new Rule(rs.getString("id"), rs.getLong("version"), rs.getString("method"),
                 rs.getString("route"), rs.getString("metric"), rs.getInt("threshold"),
@@ -116,9 +121,12 @@ public class AlertService {
         try {
             int changed = db.update("""
                     update api_alert_rule set version=version+1,method=?,route=?,metric=?,threshold=?,cooldown=?,
-                    channels=?,enabled=?,active_key=?,effective_sec=? where id=? and version=?
+                    channels=?,enabled=?,active_key=?,effective_sec=?,
+                    last_sec=case when method=? and route=? and metric=? then last_sec end
+                    where id=? and version=?
                     """, in.method, in.route, in.metric, in.threshold, in.cooldownSeconds,
-                    String.join(",", in.channels), in.enabled, active, clock.instant().getEpochSecond(), id, in.expectedVersion);
+                    String.join(",", in.channels), in.enabled, active, clock.instant().getEpochSecond(),
+                    in.method, in.route, in.metric, id, in.expectedVersion);
             if (changed == 0) {
                 throw new BusinessException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "请刷新规则版本");
             }
@@ -152,11 +160,16 @@ public class AlertService {
         args.add(page.offset());
         List<Event> events = db.query("select *" + where + " order by triggered_sec desc,id desc limit ? offset ?",
                 this::event, args.toArray());
-        for (Event event : events) {
-            event.deliveries.addAll(db.query("select * from api_alert_delivery where event_id=? order by channel",
-                    (rs, i) -> new Delivery(rs.getString("channel"), rs.getString("status"), rs.getInt("attempts"),
-                            rs.getObject("attempted_sec") == null ? null : Instant.ofEpochSecond(rs.getLong("attempted_sec"))),
-                    event.eventId));
+        if (!events.isEmpty()) {
+            Map<String, Event> byId = new HashMap<>();
+            events.forEach(event -> byId.put(event.eventId, event));
+            String placeholders = String.join(",", Collections.nCopies(events.size(), "?"));
+            db.query("select * from api_alert_delivery where event_id in (" + placeholders + ") order by channel",
+                    rs -> {
+                        byId.get(rs.getString("event_id")).deliveries.add(new Delivery(
+                                rs.getString("channel"), rs.getString("status"), rs.getInt("attempts"),
+                                rs.getObject("attempted_sec") == null ? null : Instant.ofEpochSecond(rs.getLong("attempted_sec"))));
+                    }, byId.keySet().toArray());
         }
         return page.result(events, count);
     }

@@ -424,7 +424,11 @@ CREATE TABLE IF NOT EXISTS wallet_bonus_recoveries (
 );
 CREATE INDEX IF NOT EXISTS wallet_recovery_spend ON wallet_bonus_recoveries(lot_id,order_id);
 ALTER TABLE wallets ADD COLUMN IF NOT EXISTS credit_reward BIGINT NOT NULL DEFAULT 0 CHECK(credit_reward>=0 AND credit_reward<=credit_limit);
-ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS original_principal BIGINT NOT NULL;
+ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS original_principal BIGINT;
+UPDATE wallet_debts d SET original_principal=COALESCE(
+ (SELECT p.credit FROM wallet_payments p WHERE p.order_id=d.order_id),d.outstanding)
+WHERE d.original_principal IS NULL;
+ALTER TABLE wallet_debts ALTER COLUMN original_principal SET NOT NULL;
 ALTER TABLE wallet_debts ADD COLUMN IF NOT EXISTS reward_granted BIGINT NOT NULL DEFAULT 0 CHECK(reward_granted>=0);
 CREATE INDEX IF NOT EXISTS wallet_tx_release ON wallet_transactions(related_id,kind,created_at);
 CREATE INDEX IF NOT EXISTS wallet_payment_merchant ON wallet_payments(merchant_id,order_id);
@@ -447,3 +451,22 @@ ALTER TABLE wallet_payments ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
 ALTER TABLE wallet_withdrawals ADD COLUMN IF NOT EXISTS bonus_group VARCHAR(64);
 CREATE INDEX IF NOT EXISTS wallet_group_pay ON wallet_payments(bonus_group);
 CREATE INDEX IF NOT EXISTS wallet_group_withdraw ON wallet_withdrawals(bonus_group,status);
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS points_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS points_price BIGINT CHECK (points_price > 0);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS points_version BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS point_redemptions (
+    order_id BIGINT PRIMARY KEY REFERENCES orders(id),
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    merchant_id BIGINT NOT NULL REFERENCES merchants(id),
+    product_id BIGINT NOT NULL REFERENCES products(id),
+    product_name VARCHAR(50) NOT NULL,
+    quantity INTEGER NOT NULL CHECK(quantity > 0),
+    unit_points BIGINT NOT NULL CHECK(unit_points > 0),
+    total_points BIGINT NOT NULL CHECK(total_points = unit_points * quantity),
+    spend_id BIGINT NOT NULL UNIQUE REFERENCES point_entries(id),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS redemption_customer ON point_redemptions(user_id,created_at,order_id);
+CREATE INDEX IF NOT EXISTS redemption_merchant ON point_redemptions(merchant_id,created_at,order_id);

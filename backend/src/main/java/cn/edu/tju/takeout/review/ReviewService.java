@@ -61,6 +61,7 @@ public class ReviewService {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         long id = reviews.nextId();
         reviews.insert(id, order, user, row.getShopId(), rating, text, now);
+        if (reviews.isRedemption(order)) reviews.finish(id);
         return new ReviewView(id, rating, text, now);
     }
 

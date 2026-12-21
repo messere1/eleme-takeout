@@ -79,6 +79,22 @@ public class ApiMetrics extends OncePerRequestFilter {
         return Collections.unmodifiableSet(samples.keySet());
     }
 
+    record Live(Instant end, long[] tps, long requests, long clientErrors, long serverErrors) {}
+
+    Live live() {
+        long end = clock.instant().getEpochSecond();
+        long[] tps = new long[60];
+        long start = end - tps.length;
+        Counts sum = Counts.ZERO;
+        for (Route key : routes()) {
+            for (var sample : range(key, start, end).entrySet()) {
+                tps[(int) (sample.getKey() - start)] += sample.getValue().total();
+                sum = sum.plus(sample.getValue());
+            }
+        }
+        return new Live(Instant.ofEpochSecond(end), tps, sum.total(), sum.client(), sum.server());
+    }
+
     boolean registered(String method, String route) {
         return samples.containsKey(new Route(method, route));
     }

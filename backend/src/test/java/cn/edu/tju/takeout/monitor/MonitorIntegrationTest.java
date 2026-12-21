@@ -82,6 +82,24 @@ class MonitorIntegrationTest {
     }
 
     @Test
+    void adminCanDiscoverRegisteredRoutesAndLiveTraffic() throws Exception {
+        for (String path : List.of("alert-options", "metrics/live")) {
+            mvc.perform(get(BASE + path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(BASE + path).header("Authorization", token("CUSTOMER"))).andExpect(status().isForbidden());
+        }
+        mvc.perform(get(BASE + "alert-options").header("Authorization", token("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.routes[*].route").value(org.hamcrest.Matchers.hasItem("/api/v1/shops")))
+                .andExpect(jsonPath("$.data.channels").value(org.hamcrest.Matchers.hasItem("LOG")));
+        assertFalse(metrics.registered("GET", BASE + "metrics/live"));
+        var key = new ApiMetrics.Route("GET", "/api/v1/shops");
+        metrics.record(key, clock.instant().getEpochSecond() - 2, 503);
+        mvc.perform(get(BASE + "metrics/live").header("Authorization", token("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.tps.length()").value(60))
+                .andExpect(jsonPath("$.data.serverErrors").value(org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
     void accessAndTemplateAggregation() throws Exception {
         String url = BASE + "metrics";
         mvc.perform(get(url)).andExpect(status().isUnauthorized());

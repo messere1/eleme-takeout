@@ -1,4 +1,5 @@
 <script setup>
+import ProductPoints from '@/components/points/ProductPoints.vue'
 import { onMounted, reactive, ref } from 'vue'
 import {
   changeProductStatus,
@@ -63,8 +64,7 @@ async function load(page = 1) {
     if (!form.categoryId && categories.value.length) {
       form.categoryId = String(categories.value[0].id)
     }
-    const items = Array.isArray(res) ? res : res?.items || []
-    products.value = items
+    products.value = Array.isArray(res) ? res : res?.items || []
     productPage.value = Array.isArray(res) ? 1 : res?.page ?? page
     productTotalPages.value = Array.isArray(res) ? 1 : res?.totalPages ?? 1
     products.value.forEach((product) => {
@@ -242,6 +242,7 @@ onMounted(load)
               {{ productStatusText(product.status) }}
             </span>
             <span class="mgmt-stock-show">库存 {{ product.stock }}</span>
+              <ProductPoints :key="product.id" :product="product" />
           </div>
 
           <div class="mgmt-actions">
@@ -433,9 +434,6 @@ onMounted(load)
 .page-info {
   color: #999;
   font-size: 0.9rem;
-}
-.stock-input :deep(.el-input) {
-  width: 100%;
 }
 .primary-btn {
   border: none;

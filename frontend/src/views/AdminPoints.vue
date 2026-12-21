@@ -1,16 +1,13 @@
 <script setup>
-// 管理端 · 积分规则与商城（契约 docs/api-v2.0.md §5；SRS FR-P01–P04、FR-A03）。
+// 管理员维护积分发放与抵扣规则。商城商品由商家管理。
 // EARN 规则配置 {fixedPoints,pointsPerYuan,validDays}；
 // REDEEM 规则配置 {pointsPerYuan,maxDiscountBps}。修改开关需要 expectedVersion。
 import { onMounted, ref } from 'vue'
 import AdminShell from '@/components/AdminShell.vue'
 import { describeError } from '@/api/v2/client'
 import {
-  createMallItem,
   createPointRule,
-  listMallItems,
   listPointRules,
-  updateMallItem,
   updatePointRule,
 } from '@/api/v2/points'
 import { formatDateTime } from '@/utils/format'
@@ -42,15 +39,6 @@ const savingRule = ref(false)
 const ruleError = ref('')
 const ruleOk = ref('')
 const toggling = ref('')
-
-const items = ref([])
-const itemsLoading = ref(false)
-const itemsError = ref('')
-const itemForm = ref({ name: '', pointsPrice: '100', stock: '10' })
-const savingItem = ref(false)
-const itemError = ref('')
-const itemOk = ref('')
-const editing = ref({})
 
 const fmtTime = (value) => formatDateTime(value, '—')
 
@@ -162,99 +150,14 @@ async function toggleRule(rule, enabled) {
   }
 }
 
-async function loadItems() {
-  itemsLoading.value = true
-  itemsError.value = ''
-  try {
-    const data = await listMallItems({ page: 1, size: 50 })
-    items.value = data?.items || []
-  } catch (error) {
-    items.value = []
-    itemsError.value = describeError(error)
-  } finally {
-    itemsLoading.value = false
-  }
-}
-
-async function submitItem() {
-  itemError.value = ''
-  itemOk.value = ''
-  const form = itemForm.value
-  if (!form.name.trim() || form.name.trim().length > 80) {
-    itemError.value = '商品名称需为 1–80 个字符'
-    return
-  }
-  if (!isInt(form.pointsPrice, 1, 99999999)) {
-    itemError.value = '积分单价需为正整数'
-    return
-  }
-  if (!isInt(form.stock, 0, 99999999)) {
-    itemError.value = '库存需为非负整数'
-    return
-  }
-  savingItem.value = true
-  try {
-    const data = await createMallItem({
-      name: form.name.trim(),
-      pointsPrice: Number(form.pointsPrice),
-      stock: Number(form.stock),
-      enabled: true,
-    })
-    itemOk.value = `已上架「${data.name}」，库存 ${data.stock}`
-    itemForm.value = { name: '', pointsPrice: '100', stock: '10' }
-    await loadItems()
-  } catch (error) {
-    itemError.value = describeError(error)
-  } finally {
-    savingItem.value = false
-  }
-}
-
-function patchOf(item) {
-  return editing.value[item.itemId] || {}
-}
-
-function setPatch(item, key, value) {
-  editing.value = { ...editing.value, [item.itemId]: { ...patchOf(item), [key]: value } }
-}
-
-async function saveItem(item) {
-  const patch = patchOf(item)
-  const stock = patch.stock ?? item.stock
-  const pointsPrice = patch.pointsPrice ?? item.pointsPrice
-  if (!isInt(pointsPrice, 1, 99999999)) {
-    itemError.value = '积分单价需为正整数'
-    return
-  }
-  if (!isInt(stock, 0, 99999999)) {
-    itemError.value = '库存需为非负整数'
-    return
-  }
-  itemError.value = ''
-  try {
-    await updateMallItem(item.itemId, {
-      name: item.name,
-      pointsPrice: Number(pointsPrice),
-      stock: Number(stock),
-      enabled: patch.enabled ?? item.enabled,
-      expectedVersion: item.version,
-    })
-    editing.value = { ...editing.value, [item.itemId]: {} }
-    itemOk.value = '商品已更新'
-    await loadItems()
-  } catch (error) {
-    itemError.value = describeError(error)
-  }
-}
 
 onMounted(() => {
   loadRules()
-  loadItems()
 })
 </script>
 
 <template>
-  <AdminShell title="积分规则与商城" subtitle="规则可配置多渠道发放与抵扣比例；修改即时生效并保留历史版本">
+  <AdminShell title="积分规则" subtitle="配置积分发放和抵扣规则，兑换商品由各商家维护">
     <section class="admin-card">
       <h2>积分规则</h2>
       <p v-if="rulesLoading" class="muted">加载中…</p>
@@ -328,64 +231,6 @@ onMounted(() => {
       </form>
     </section>
 
-    <section class="admin-card">
-      <h2>商城商品</h2>
-      <p v-if="itemsLoading" class="muted">加载中…</p>
-      <p v-else-if="itemsError" class="error-box" data-testid="mall-error">{{ itemsError }}</p>
-      <p v-else-if="!items.length" class="muted" data-testid="mall-empty">暂无商品</p>
-      <table v-else class="data-table" data-testid="mall-table">
-        <thead>
-          <tr><th>名称</th><th>积分价</th><th>库存</th><th>版本</th><th>状态</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in items" :key="item.itemId">
-            <td data-label="名称">{{ item.name }}</td>
-            <td data-label="积分价">
-              <input
-                class="mini-input"
-                inputmode="numeric"
-                :value="patchOf(item).pointsPrice ?? item.pointsPrice"
-                :data-testid="`mall-price-${item.itemId}`"
-                @input="setPatch(item, 'pointsPrice', $event.target.value)"
-              />
-            </td>
-            <td data-label="库存">
-              <input
-                class="mini-input"
-                inputmode="numeric"
-                :value="patchOf(item).stock ?? item.stock"
-                :data-testid="`mall-stock-${item.itemId}`"
-                @input="setPatch(item, 'stock', $event.target.value)"
-              />
-            </td>
-            <td data-label="版本">v{{ item.version }}</td>
-            <td data-label="状态">
-              <span class="pill" :class="{ off: !item.enabled }">{{ item.enabled ? '上架' : '下架' }}</span>
-            </td>
-            <td data-label="操作" class="row-actions">
-              <button class="ghost" :data-testid="`mall-toggle-${item.itemId}`" @click="setPatch(item, 'enabled', !item.enabled)">切换</button>
-              <button class="primary" :data-testid="`mall-save-${item.itemId}`" @click="saveItem(item)">保存</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <form class="item-form" @submit.prevent="submitItem">
-        <h3>新建商品</h3>
-        <div class="grid-3">
-          <label class="field"><span>名称</span><input v-model="itemForm.name" data-testid="mall-name" maxlength="80" /></label>
-          <label class="field"><span>积分单价</span><input v-model="itemForm.pointsPrice" data-testid="mall-price-new" inputmode="numeric" /></label>
-          <label class="field"><span>初始库存</span><input v-model="itemForm.stock" data-testid="mall-stock-new" inputmode="numeric" /></label>
-        </div>
-        <p v-if="itemError" class="form-error" data-testid="mall-form-error">{{ itemError }}</p>
-        <p v-if="itemOk" class="ok" data-testid="mall-form-ok">{{ itemOk }}</p>
-        <div class="form-foot">
-          <button class="primary" type="submit" :disabled="savingItem" data-testid="mall-submit">
-            {{ savingItem ? '提交中…' : '新建商品' }}
-          </button>
-        </div>
-      </form>
-    </section>
   </AdminShell>
 </template>
 
@@ -400,8 +245,7 @@ h3 {
   margin: 1.25rem 0 0.6rem;
   font-size: 0.95rem;
 }
-.rule-form,
-.item-form {
+.rule-form {
   border-top: 1px solid #f2f2f2;
   margin-top: 1rem;
   padding-top: 0.25rem;
@@ -409,12 +253,5 @@ h3 {
 .form-foot {
   display: flex;
   justify-content: flex-end;
-}
-.mini-input {
-  width: 6.5rem;
-  padding: 0.3rem 0.45rem;
-  border: 1px solid #e5e5e5;
-  border-radius: 6px;
-  font-size: 0.85rem;
 }
 </style>

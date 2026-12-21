@@ -17,8 +17,8 @@ export function listMallItems({ page, size } = {}) {
   return get('/points/mall/items', { page, size })
 }
 
-export function redeem({ itemId, quantity }) {
-  return post('/points/mall/redemptions', { itemId, quantity })
+export function redeem(body, idempotencyKey) {
+  return post('/points/mall/redemptions', body, { idempotencyKey })
 }
 
 export function listRedemptions({ page, size } = {}) {

@@ -72,8 +72,9 @@ class CheckoutService {
         var seller = wallets.merchant();
         seller.requireActive();
         long amount=cents(order.getTotalAmount()), off=number(q,"discount"), paid=amount-off;
+        Instant expiresAt = instant(q,"expires_at");
         if (number(q,"order_id")!=orderId || amount!=number(q,"original") ||
-                !store.clock.instant().isBefore(instant(q,"expires_at")))
+                expiresAt == null || !store.clock.instant().isBefore(expiresAt))
             throw conflict("QUOTE_EXPIRED","报价已过期或不匹配，请重新报价");
         var split=buyer.purchase(paid);
         seller.freeze(paid);
@@ -81,7 +82,7 @@ class CheckoutService {
         var discount=new PointService.Discount(number(q,"points"),yuan(off),number(q,"rule_id"),(int)number(q,"rule_version"));
         long pointsEntry=points.spend(user,"pay:"+orderId,order.getTotalAmount(),discount);
         Instant now=store.clock.instant();
-        if (!now.isBefore(instant(q,"expires_at"))) throw conflict("QUOTE_EXPIRED","报价已过期");
+        if (!now.isBefore(expiresAt)) throw conflict("QUOTE_EXPIRED","报价已过期");
         if (orders.markPaid(orderId,user,LocalDateTime.ofInstant(now,store.clock.getZone()))!=1)
             throw BusinessException.conflict("订单状态已变化");
         store.save(buyer);
@@ -117,6 +118,10 @@ class CheckoutService {
         store.db.update("UPDATE wallet_payments SET released=? WHERE order_id=?",release,orderId);
         String tx=store.record("SETTLEMENT_RELEASE",release,seller.id,seller.id,""+orderId,(String)p.get("tx_id"));
         store.postPrincipal(seller.id,tx,release);
+        if (Boolean.TRUE.equals(store.db.queryForObject("SELECT EXISTS(SELECT 1 FROM point_redemptions WHERE order_id=?)",
+                Boolean.class, orderId))) {
+            return fields("orderId",orderId,"status","COMPLETED","settlementTransactionId",tx);
+        }
         long event=rewards.append(user,orderId,yuan(paid),store.clock.instant());
         return fields("orderId",orderId,"status","COMPLETED","settlementTransactionId",tx,"pointsEventId",""+event);
     }

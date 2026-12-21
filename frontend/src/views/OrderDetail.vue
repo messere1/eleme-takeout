@@ -116,6 +116,7 @@ async function submitRefund() {
     <template v-if="detail">
       <header class="detail-head">
         <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
+        <p v-if="detail.orderType === 'POINTS_REDEMPTION'">积分兑换 · 已用 {{ Math.round(Number(detail.totalAmount) * 100) }} 积分。下方金额为结算价，退款按每元 100 分退回未过期积分，不退现金。</p>
         <span data-testid="order-status" class="order-status">{{ detail.status }}</span>
       </header>
       <RouterLink
