@@ -18,6 +18,12 @@ class PointExpiryTask {
 
     @Scheduled(fixedDelay = 60000)
     public void expire() {
-        for (long user : ledger.expiredUsers(clock.instant())) points.expire(user);
+        for (long user : ledger.expiredUsers(clock.instant())) {
+            try {
+                points.expire(user);
+            } catch (RuntimeException ex) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).error("用户 {} 积分过期任务失败", user, ex);
+            }
+        }
     }
 }

@@ -23,16 +23,18 @@ public class WalletMonitor {
             """;
 
     public Map<String,Object> report(PageRequest page) {
+        Instant now = clock.instant();
         long count=db.queryForObject("SELECT COUNT(*) "+SOURCE,Long.class);
         var rows=db.query("""
                 SELECT w.id,w.owner_type,w.owner_id,w.principal,c.issues,r.debt_limit,r.suspend_at
                 """+SOURCE+" ORDER BY r.suspend_at NULLS LAST,w.id LIMIT ? OFFSET ?",(rs,index)->{
             var time=rs.getTimestamp("suspend_at");
             var deadline=time==null?null:time.toInstant();
+            Long limit=rs.getObject("debt_limit", Long.class);
             return new Alert(rs.getString("id"),rs.getString("owner_type"),rs.getLong("owner_id"),
                     rs.getString("issues"),rs.getBigDecimal("principal").movePointLeft(2).toPlainString(),
-                    java.math.BigDecimal.valueOf(rs.getLong("debt_limit"),2).toPlainString(),deadline,
-                    deadline!=null && !clock.instant().isBefore(deadline));
+                    limit==null?null:java.math.BigDecimal.valueOf(limit,2).toPlainString(),deadline,
+                    deadline!=null && !now.isBefore(deadline));
         },page.size(),page.offset());
         return page.result(rows,count);
     }

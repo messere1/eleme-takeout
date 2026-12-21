@@ -44,7 +44,7 @@ final class WalletData {
     }
 
     static long number(Map<String,Object> row, String field) { return ((Number) row.get(field)).longValue(); }
-    static java.sql.Timestamp timestamp(Instant time) { return java.sql.Timestamp.from(time); }
+    static java.sql.Timestamp timestamp(Instant time) { return time == null ? null : java.sql.Timestamp.from(time); }
     static Instant instant(Map<String,Object> row, String field) {
         Object value = row.get(field);
         if (value == null) return null;

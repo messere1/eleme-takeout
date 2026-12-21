@@ -1,5 +1,6 @@
 package cn.edu.tju.takeout.wallet;
 
+import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.points.PointService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -23,7 +24,12 @@ public class RedemptionSettlement {
         // 先锁钱包再锁商品，与普通订单保持一致。商品由平台结算，配送费由顾客本金支付。
         wallets.open("CUSTOMER", customer);
         wallets.open("MERCHANT", merchant);
-        store.lockOrderWallets(customer,merchant);
+        try {
+            store.lockOrderWallets(customer,merchant);
+        } catch (BusinessException ex) {
+            if (!"RESOURCE_NOT_FOUND".equals(ex.code())) throw ex;
+            throw BusinessException.conflict("钱包已注销或商家暂停接单");
+        }
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

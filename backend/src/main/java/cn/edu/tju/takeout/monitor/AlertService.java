@@ -207,17 +207,25 @@ public class AlertService {
                 where d.status in ('PENDING','FAILED') and d.attempts<3
                 and (d.attempted_sec is null or d.attempted_sec<=?) order by e.triggered_sec limit 100
                 """, (rs, i) -> Map.entry(event(rs, i), rs.getString("channel")), now - 10).forEach(item -> {
+            int claimed = db.update("""
+                    update api_alert_delivery set status='SENDING',attempts=attempts+1,attempted_sec=?
+                    where event_id=? and channel=? and status in ('PENDING','FAILED') and attempts<3
+                    and (attempted_sec is null or attempted_sec<=?)
+                    """, now, item.getKey().eventId, item.getValue(), now - 10);
+            if (claimed == 0) return;
             String status = "SENT";
             try {
-                channels.get(item.getValue()).send(item.getKey());
+                AlertChannel target = channels.get(item.getValue());
+                if (target == null) throw new IllegalStateException("未知告警通道: " + item.getValue());
+                target.send(item.getKey());
             } catch (Exception ex) {
                 status = "FAILED";
                 LoggerFactory.getLogger(AlertService.class).warn("告警投递失败 {} {}", item.getKey().eventId, item.getValue());
             }
             db.update("""
-                    update api_alert_delivery set status=?,attempts=attempts+1,attempted_sec=?
-                    where event_id=? and channel=?
-                    """, status, now, item.getKey().eventId, item.getValue());
+                    update api_alert_delivery set status=?
+                    where event_id=? and channel=? and status='SENDING'
+                    """, status, item.getKey().eventId, item.getValue());
         });
     }
 }

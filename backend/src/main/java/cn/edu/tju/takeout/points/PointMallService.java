@@ -83,7 +83,7 @@ class PointMallService {
                     .divide(current.price,0,java.math.RoundingMode.HALF_UP).longValueExact());
             else if (price==null) throw BusinessException.validation("请设置新积分价");
         }
-        if ((enabled && value == null) || (value != null && (value < 1 ||
+        if ((enabled && value == null) || (value != null && (value < 1 || value > 9999999999L ||
                 enabled && BigDecimal.valueOf(value, 2).compareTo(retail) > 0))) {
             throw BusinessException.validation("积分价格必须为正且结算金额不得超过商品售价");
         }
@@ -112,13 +112,17 @@ class PointMallService {
         return detail(user, receipt.orderId());
     }
 
-    Map<String,Object> fee(long merchant,Long value) {
+    @Transactional
+    public Map<String,Object> fee(long merchant,Long value) {
         if (value!=null) {
-            if (value>9999999999L) throw BusinessException.validation("配送费超限");
-            db.update("UPDATE shops SET redemption_fee=? WHERE merchant_id=?",value,merchant);
+            if (value<0 || value>9999999999L) throw BusinessException.validation("配送费超限");
+            int updated = db.update("UPDATE shops SET redemption_fee=? WHERE merchant_id=?",value,merchant);
+            if (updated == 0) throw BusinessException.notFound("店铺不存在");
         }
-        return Map.of("deliveryFeeCents",db.queryForObject(
-                "SELECT redemption_fee FROM shops WHERE merchant_id=?",Long.class,merchant));
+        List<Long> fees = db.queryForList(
+                "SELECT redemption_fee FROM shops WHERE merchant_id=?",Long.class,merchant);
+        if (fees.isEmpty()) throw BusinessException.notFound("店铺不存在");
+        return Map.of("deliveryFeeCents",fees.get(0));
     }
 
     Map<String,Object> totals(Long merchant) {

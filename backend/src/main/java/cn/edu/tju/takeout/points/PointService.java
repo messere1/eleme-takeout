@@ -76,8 +76,14 @@ public class PointService {
         Instant expires = occurredAt.plus(rule.config().validDays(), ChronoUnit.DAYS);
         Instant now = clock.instant();
         if (points == 0 || !expires.isAfter(now)) return 0;
+        long nextBalance;
+        try {
+            nextBalance = Math.addExact(ledger.balance(user, now), points);
+        } catch (ArithmeticException ex) {
+            throw BusinessException.validation("积分余额超出上限");
+        }
         long entry = ledger.nextId();
-        ledger.entry(entry, user, "EARN", points, Math.addExact(ledger.balance(user, now), points),
+        ledger.entry(entry, user, "EARN", points, nextBalance,
                 business, rule.ruleId(), rule.version(), now);
         ledger.grant(ledger.nextId(), user, entry, points, expires);
         return points;
@@ -111,7 +117,15 @@ public class PointService {
             return prior.id();
         }
         Instant now = clock.instant();
-        var actual = quote(user, amount, expected.pointsToUse(), now);
+        Discount actual;
+        try {
+            actual = quote(user, amount, expected.pointsToUse(), now);
+        } catch (BusinessException ex) {
+            if ("SERVICE_UNAVAILABLE".equals(ex.code())) {
+                throw new BusinessException(HttpStatus.CONFLICT, "QUOTE_EXPIRED", "抵扣规则已变化，请重新结算");
+            }
+            throw ex;
+        }
         if (!actual.equals(expected)) {
             throw new BusinessException(HttpStatus.CONFLICT, "QUOTE_EXPIRED", "抵扣规则已变化，请重新结算");
         }
@@ -120,11 +134,18 @@ public class PointService {
 
     @Transactional
     public long redeemProduct(long user, long order, long points) {
+        if (order <= 0) throw BusinessException.validation("兑换订单编号无效");
         if (points <= 0) throw BusinessException.validation("兑换积分必须为正数");
         lock(user);
+        String business = "pay:" + order;
+        var prior = ledger.existing(user, "SPEND", business);
+        if (prior != null) {
+            if (-prior.delta() != points) throw BusinessException.conflict("兑换订单已使用不同积分");
+            return prior.id();
+        }
         Instant now = clock.instant();
         if (ledger.balance(user, now) < points) throw insufficient();
-        return allocate(user, "pay:" + order, new Discount(points, BigDecimal.valueOf(points, 2), 0, 0),
+        return allocate(user, business, new Discount(points, BigDecimal.valueOf(points, 2), 0, 0),
                 now, null, null);
     }
 

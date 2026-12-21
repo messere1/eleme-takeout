@@ -57,13 +57,13 @@ final class MerchantRisk {
             store.db.update("""
                     INSERT INTO merchant_wallet_risk(wallet_id,cycle_start,debt_limit,breached_at,suspend_at)
                     VALUES(?,?,?,?,?)
-                    """,wallet.id,timestamp(start),limit,breached,deadline);
+                    """,wallet.id,timestamp(start),limit,timestamp(breached),timestamp(deadline));
         } else if (!start.equals(instant(row,"cycle_start")) ||
                 !java.util.Objects.equals(breached,instant(row,"breached_at"))) {
             store.db.update("""
                     UPDATE merchant_wallet_risk SET cycle_start=?,debt_limit=?,breached_at=?,suspend_at=?
                     WHERE wallet_id=?
-                    """,timestamp(start),limit,breached,deadline,wallet.id);
+                    """,timestamp(start),limit,timestamp(breached),timestamp(deadline),wallet.id);
         }
         return fields("debtLimit",money(limit),"nextCycleAt",start.plus(CYCLE),
                 "excess",money(Math.max(0,-limit-wallet.principal())),"deadline",deadline,

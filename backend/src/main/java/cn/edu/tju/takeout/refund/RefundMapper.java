@@ -57,6 +57,16 @@ public interface RefundMapper {
             """)
     List<RefundRequest> findByMerchant(@Param("merchantId") Long merchantId);
 
+    @Select("""
+            SELECT EXISTS(
+                SELECT 1 FROM refund_requests r
+                JOIN orders o ON o.id = r.order_id
+                JOIN shops s ON s.id = o.shop_id
+                WHERE r.id = #{id} AND s.merchant_id = #{merchantId}
+            )
+            """)
+    boolean belongsToMerchant(@Param("id") Long id, @Param("merchantId") Long merchantId);
+
     @Update("""
             UPDATE refund_requests
             SET status = #{status}, handled_at = CURRENT_TIMESTAMP

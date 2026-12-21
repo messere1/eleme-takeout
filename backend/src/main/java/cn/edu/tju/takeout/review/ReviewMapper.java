@@ -34,7 +34,7 @@ interface ReviewMapper {
     @Select("SELECT COUNT(*) FROM order_reviews WHERE shop_id=#{shop}")
     long count(long shop);
 
-    @Select("SELECT ROUND(AVG(rating),2) FROM order_reviews WHERE shop_id=#{shop}")
+    @Select("SELECT ROUND(AVG(CAST(rating AS DECIMAL(10,2))),2) FROM order_reviews WHERE shop_id=#{shop}")
     BigDecimal average(long shop);
 
     @Select("SELECT id,user_id,created_at,attempts FROM order_reviews WHERE reward_state='PENDING' "

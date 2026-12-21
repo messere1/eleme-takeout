@@ -118,6 +118,9 @@ public class AdminService {
     @Transactional
     public void administratorStatus(Long actorId, Long id, String status) {
         boolean enabled = parseEnabled(status);
+        if (!enabled) {
+            admins.lockEnabledIds();
+        }
         Admin target = admins.findById(id).orElseThrow(this::notFound);
         if (!enabled && target.isEnabled() && admins.countEnabled() <= 1) {
             throw BusinessException.conflict("不能禁用最后一个管理员账号");

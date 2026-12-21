@@ -25,7 +25,11 @@ class ReviewRewardTask {
             try {
                 service.reward(event.id());
             } catch (RuntimeException failure) {
-                reviews.retry(event.id(), event.attempts(), clock.instant().plusSeconds(5L << event.attempts()));
+                try {
+                    reviews.retry(event.id(), event.attempts(), clock.instant().plusSeconds(5L << Math.min(event.attempts(), 10)));
+                } catch (RuntimeException retryFailure) {
+                    LOG.error("记录评论奖励重试状态失败 reviewId={}", event.id(), retryFailure);
+                }
                 LOG.warn("评论奖励失败 reviewId={} attempt={}", event.id(), event.attempts() + 1, failure);
             }
         }
