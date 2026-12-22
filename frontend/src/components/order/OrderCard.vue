@@ -76,6 +76,13 @@ const itemSummary = computed(() => {
       <strong class="order-amount num">¥{{ formatMoney(order.totalAmount) }}</strong>
     <div class="order-actions">
       <RouterLink
+        v-if="order.status !== 'CANCELLED'"
+        :to="`/orders/${order.id}/map`"
+        class="map-btn"
+        :data-testid="`order-map-${order.id}`"
+        @click.stop
+      >看配送</RouterLink>
+      <RouterLink
         v-if="order.status === 'CREATED' && order.paymentStatus === 'UNPAID'"
         :to="`/orders/${order.id}/pay`"
         class="pay-now-btn"
@@ -169,6 +176,19 @@ const itemSummary = computed(() => {
   font-size: 0.8rem;
   font-weight: 600;
   text-decoration: none;
+}
+.map-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid #cfe3ff;
+  background: #f3f9ff;
+  color: #1a6fd6;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
 }
 .order-head {
   display: flex;

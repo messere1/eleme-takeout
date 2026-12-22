@@ -25,6 +25,12 @@ export function listRedemptions({ page, size } = {}) {
   return get('/points/mall/redemptions', { page, size })
 }
 
+// —— 商家端（积分商城商品的积分价在商品管理中维护） ——
+
+export function listMerchantRedemptions({ page, size } = {}) {
+  return get('/merchant/points/orders', { page, size })
+}
+
 // —— 管理端（规则保留历史版本，开关需 expectedVersion） ——
 
 export function listPointRules({ kind, channel, page, size } = {}) {

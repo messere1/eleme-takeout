@@ -29,7 +29,7 @@ eleme-takeout/
 - [后端说明](backend/README.md)
 - [钱包与结算实现文档](docs/v2.0/README.md) · [当前后端 API](docs/v2.0/api-v2.0.md) · [开发与验收 TODO](docs/v2.0/TODO.md)
 - [项目文档索引](docs/README.md)（按需求、接口、设计、测试、部署、过程分类）
-- [需求文档 V1.2](docs/requirements/轻量级外卖服务平台-需求文档.docx)
+- [需求文档 V1.3](docs/requirements/轻量级外卖服务平台-需求文档.docx)
 - [中级实践 API 接口文档 V2.1](docs/api/api-v2.0.md)（含前端扩展接口）
 - [现有 API 接口清单](docs/api/api-baseline-c7b8484.md)（实现基线）
 - [综合实践 API 契约 V2](docs/api/api-contract-v2.md)（历史记录）

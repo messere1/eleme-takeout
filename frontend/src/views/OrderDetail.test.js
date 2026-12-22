@@ -5,8 +5,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/order', () => ({ getOrder: vi.fn(), listOrders: vi.fn(), createOrder: vi.fn(), requestRefund: vi.fn() }))
+vi.mock('@/api/shop', () => ({ getShop: vi.fn() }))
 
 import { getOrder, requestRefund } from '@/api/order'
+import { getShop } from '@/api/shop'
 import { mountView } from '@/test/mountView'
 import OrderDetail from './OrderDetail.vue'
 
@@ -33,6 +35,7 @@ async function mountDetail() {
 describe('订单详情页', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    getShop.mockResolvedValue(null)
   })
 
   it('展示订单号、状态与总金额', async () => {
@@ -59,6 +62,27 @@ describe('订单详情页', () => {
     expect(wrapper.get('.shop-thumb').attributes('src')).toBe('/uploads/shop.png')
     expect(wrapper.get('[data-testid="order-item-40"] img').attributes('src'))
       .toBe('/uploads/dish-40.png')
+  })
+
+  // 订单详情接口只带 shopId；店名和店铺地址由公开店铺接口补齐（前后端字段同步）。
+  it('从店铺接口补齐店铺名称与地址', async () => {
+    getShop.mockResolvedValue({ id: 7, shopName: '北洋餐厅', shopAddress: '天津大学北洋园校区' })
+    getOrder.mockResolvedValue({ ...DETAIL, shopName: undefined })
+    const { wrapper } = await mountView(OrderDetail, { path: '/orders/11' })
+    await flushPromises()
+
+    expect(getShop).toHaveBeenCalledWith(7)
+    expect(wrapper.get('[data-testid="order-shop-name"]').text()).toBe('北洋餐厅')
+    expect(wrapper.text()).toContain('天津大学北洋园校区')
+  })
+
+  it('店铺接口失败时退回店铺编号占位', async () => {
+    getShop.mockRejectedValue(new Error('network'))
+    getOrder.mockResolvedValue({ ...DETAIL, shopName: undefined })
+    const { wrapper } = await mountView(OrderDetail, { path: '/orders/11' })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="order-shop-name"]').text()).toContain('店铺 #7')
   })
 
   // 没有图片时退化成占位，不能是裂图

@@ -1,5 +1,6 @@
 <script setup>
 import MallSettlement from '@/components/points/MallSettlement.vue'
+import MerchantRedemptionList from '@/components/points/MerchantRedemptionList.vue'
 const pointsEditors = new Map()
 import ProductPoints from '@/components/points/ProductPoints.vue'
 import { onMounted, reactive, ref } from 'vue'
@@ -204,6 +205,7 @@ onMounted(load)
   <section class="console">
     <h2>商品管理</h2>
     <MallSettlement />
+    <MerchantRedemptionList />
     <p v-if="loadingShop">店铺加载中…</p>
     <p v-else-if="missingShop" class="console-missing">
       还没有店铺？<RouterLink to="/register">去注册开店</RouterLink>，或

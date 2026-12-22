@@ -171,13 +171,20 @@ onMounted(load)
               <span v-if="o.createdAt">{{ formatDateTime(o.createdAt) }}</span>
             </div>
           </div>
-          <button
-            v-if="o.status === 'DELIVERING'"
-            type="button"
-            class="deliver-btn"
-            :data-testid="`rider-deliver-${o.id}`"
-            @click="deliver(o)"
-          >确认送达</button>
+          <div class="task-actions">
+            <RouterLink
+              :to="`/rider/orders/${o.id}/map`"
+              class="map-link"
+              :data-testid="`rider-map-${o.id}`"
+            >配送地图</RouterLink>
+            <button
+              v-if="o.status === 'DELIVERING'"
+              type="button"
+              class="deliver-btn"
+              :data-testid="`rider-deliver-${o.id}`"
+              @click="deliver(o)"
+            >确认送达</button>
+          </div>
         </article>
       </div>
     </section>
@@ -429,6 +436,27 @@ onMounted(load)
 .deliver-btn {
   background: #1f7a3e;
   color: #ffffff;
+}
+.task-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+.map-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cfe3ff;
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  background: #f3f9ff;
+  color: #1a6fd6;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
 }
 @media (max-width: 600px) {
   .stat-strip {

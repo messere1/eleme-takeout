@@ -3,6 +3,7 @@ import { writeWallet } from '@/api/wallet'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
+import { getShop } from '@/api/shop'
 import { getOrderReview } from '@/api/v2/reviews'
 import { openConversation } from '@/api/v2/chat'
 import RefundForm from '@/components/order/RefundForm.vue'
@@ -17,6 +18,14 @@ const router = useRouter()
 const orderId = Number(route.params.id)
 
 const detail = ref(null)
+// 订单详情接口只带 shopId 和店铺图片，不带店名；店名/地址从公开店铺接口补齐。
+const shop = ref(null)
+const shopName = computed(
+  () => shop.value?.shopName || detail.value?.shopName || `店铺 #${detail.value?.shopId ?? ''}`,
+)
+const shopThumb = computed(
+  () => detail.value?.shopImage || shop.value?.imageUrl || shop.value?.coverImageUrl || '',
+)
 const redeemedPoints = computed(() => (detail.value?.items ?? []).reduce(
   (sum, item) => sum + Math.round(Number(item.subtotal) * 100), 0,
 ))
@@ -75,6 +84,14 @@ onMounted(async () => {
     detail.value = await getOrder(orderId)
   } catch {
     loadError.value = '未连接后端，无法加载订单详情（仅静态预览）'
+  }
+  // 店铺信息为公开接口，失败时静默降级为「店铺 #id」占位，不影响订单主流程。
+  if (detail.value?.shopId) {
+    try {
+      shop.value = await getShop(detail.value.shopId)
+    } catch {
+      shop.value = null
+    }
   }
   // 评价属于 V2 扩展能力，后端未部署时静默降级，不影响订单详情主流程。
   try {
@@ -171,6 +188,12 @@ async function submitRefund() {
       >已支付，等待商家接单</p>
 
       <div class="order-actions">
+        <RouterLink
+          v-if="detail.status !== 'CANCELLED'"
+          :to="`/orders/${detail.id}/map`"
+          class="act map-act"
+          data-testid="order-map-link"
+        >查看配送地图</RouterLink>
         <button
           class="act"
           :disabled="contacting === 'MERCHANT'"
@@ -199,10 +222,11 @@ async function submitRefund() {
       <p v-if="contactError" class="contact-error" data-testid="order-contact-error">{{ contactError }}</p>
 
       <div class="shop-banner">
-        <img v-if="detail.shopImage" :src="detail.shopImage" class="shop-thumb" alt="商家图" />
+        <img v-if="shopThumb" :src="shopThumb" class="shop-thumb" alt="商家图" />
         <div v-else class="shop-thumb">🏪</div>
         <div class="shop-banner-info">
-          <strong>{{ detail.shopName || `店铺 #${detail.shopId || ''}` }}</strong>
+          <strong data-testid="order-shop-name">{{ shopName }}</strong>
+          <span v-if="shop?.shopAddress" class="shop-address">{{ shop.shopAddress }}</span>
           <RouterLink v-if="detail.shopId" :to="`/shops/${detail.shopId}`" class="shop-visit-link">进店逛逛 ›</RouterLink>
         </div>
       </div>
@@ -323,6 +347,15 @@ async function submitRefund() {
 .shop-banner-info strong {
   font-size: 0.96rem;
   color: var(--text-primary);
+}
+.shop-address {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.act.map-act {
+  border-color: #cfe3ff;
+  background: #f3f9ff;
+  color: #1a6fd6;
 }
 .shop-visit-link {
   font-size: 0.8rem;

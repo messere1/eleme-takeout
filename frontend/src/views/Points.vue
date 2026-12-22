@@ -197,7 +197,7 @@ onMounted(async () => {
     <p v-if="overviewError" class="error-box" data-testid="points-error">{{ overviewError }}</p>
 
     <dl v-if="overview" class="stat-grid">
-      <div class="stat"><dt>待冲抵</dt><dd data-testid="points-pending">{{ formatInteger(overview.pendingOffsetPoints) }}</dd></div>
+      <!-- 后端已停用「待冲抵」口径（pendingOffsetPoints 仅兼容保留），页面只展示有效积分与到期信息。 -->
       <div class="stat"><dt>即将到期</dt><dd data-testid="points-expiring-count">{{ formatInteger(overview.expiringPoints) }}</dd></div>
       <div class="stat"><dt>最近到期</dt><dd data-testid="points-next-expiry">{{ formatDateTime(overview.nextExpiryAt, '—') }}</dd></div>
     </dl>
@@ -396,7 +396,7 @@ onMounted(async () => {
 }
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
   margin: 0;
 }
