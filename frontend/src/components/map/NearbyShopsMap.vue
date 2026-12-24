@@ -260,6 +260,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .nearby-map-panel {
+  flex: 0 0 auto;
+  flex-shrink: 0;
   background: #ffffff;
   border: 1px solid var(--border-soft, #eceef3);
   border-radius: 16px;

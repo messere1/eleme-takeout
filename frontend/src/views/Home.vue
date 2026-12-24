@@ -313,6 +313,8 @@ onMounted(() => {
   color: #ffffff;
 }
 .campus-bar {
+  flex: 0 0 auto;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

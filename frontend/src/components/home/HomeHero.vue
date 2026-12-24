@@ -302,7 +302,7 @@ onBeforeUnmount(stopAuto)
 .hero-brand {
   position: relative;
   z-index: 2;
-  padding: 1.45rem 3.1rem 2.35rem 1.75rem;
+  padding: 1.45rem 3.3rem 2.35rem 3.3rem;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
