@@ -1,6 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { claimOrder, deliverOrder, listRiderAvailable, listRiderOrders } from '@/api/order'
+import { reportRiderLocation, simulateRiderMove } from '@/api/v2/map'
+import OrderTrackingMap from '@/components/map/OrderTrackingMap.vue'
+import { wgs84ToGcj02 } from '@/utils/amap'
 import { formatDateTime, formatMoney } from '@/utils/format'
 
 const available = ref([])
@@ -8,6 +11,15 @@ const mine = ref([])
 const mineFilter = ref('ALL')
 const message = ref('')
 const loading = ref(true)
+const selectedOrderId = ref(null)
+const latestTracking = ref(null)
+const gpsWatching = ref(false)
+const autoSimulating = ref(false)
+const locationStatus = ref('')
+let watchId = null
+let simTimer = null
+let simPct = 10
+let lastReportAt = 0
 
 const STATUS_TEXT = {
   CREATED: '待接单',
@@ -22,7 +34,15 @@ function statusText(status) {
   return STATUS_TEXT[status] || status
 }
 
-const deliveringCount = computed(() => mine.value.filter((o) => o.status === 'DELIVERING').length)
+const deliveringOrders = computed(() => mine.value.filter((o) => o.status === 'DELIVERING'))
+const deliveringCount = computed(() => deliveringOrders.value.length)
+const activeTrackedOrder = computed(() => {
+  if (selectedOrderId.value) {
+    const found = deliveringOrders.value.find((o) => o.id === selectedOrderId.value)
+    if (found) return found
+  }
+  return deliveringOrders.value[0] || null
+})
 const completedCount = computed(() => mine.value.filter((o) => o.status === 'DELIVERED' || o.status === 'COMPLETED').length)
 const filteredMine = computed(() => {
   if (mineFilter.value === 'DELIVERING') return mine.value.filter((o) => o.status === 'DELIVERING')
@@ -55,6 +75,9 @@ async function claim(order) {
 async function deliver(order) {
   message.value = ''
   try {
+    if (activeTrackedOrder.value?.id === order.id) {
+      stopAutoSimulate()
+    }
     await deliverOrder(order.id)
   } catch (e) {
     message.value = e?.message || '更新配送状态失败'
@@ -63,7 +86,109 @@ async function deliver(order) {
   }
 }
 
+function stopGpsWatch() {
+  if (watchId != null && typeof navigator !== 'undefined' && navigator.geolocation) {
+    navigator.geolocation.clearWatch(watchId)
+  }
+  watchId = null
+  gpsWatching.value = false
+}
+
+function toggleGpsWatch() {
+  if (gpsWatching.value) {
+    stopGpsWatch()
+    locationStatus.value = '已停止浏览器实时定位上报'
+    return
+  }
+  const target = activeTrackedOrder.value
+  if (!target) {
+    locationStatus.value = '请先接单进入配送中状态后再开启定位上报'
+    return
+  }
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    locationStatus.value = '当前浏览器不支持 GPS 定位，可使用“模拟前进”演示'
+    return
+  }
+  gpsWatching.value = true
+  locationStatus.value = '已开启实时 GPS 定位上报（每 4 秒同步）'
+  watchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      const now = Date.now()
+      if (now - lastReportAt < 3500) return
+      lastReportAt = now
+      const [lng, lat] = wgs84ToGcj02(pos.coords.longitude, pos.coords.latitude)
+      try {
+        await reportRiderLocation({
+          orderId: target.id,
+          lng,
+          lat,
+          speed: pos.coords.speed != null && pos.coords.speed >= 0 ? pos.coords.speed : 0,
+          heading: pos.coords.heading != null && Number.isFinite(pos.coords.heading) ? pos.coords.heading : 0,
+          accuracy: pos.coords.accuracy ?? null,
+        })
+        locationStatus.value = `已上报定位 (${lng.toFixed(5)}, ${lat.toFixed(5)})`
+      } catch (e) {
+        locationStatus.value = e?.message || '定位上报失败'
+      }
+    },
+    (err) => {
+      locationStatus.value = err?.message || '定位未授权，可改用“模拟前进”'
+      stopGpsWatch()
+    },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
+  )
+}
+
+async function stepSimulate(pct = null) {
+  const target = activeTrackedOrder.value
+  if (!target) return
+  try {
+    const updated = await simulateRiderMove(target.id, pct)
+    latestTracking.value = updated
+    if (updated?.riderLocation) {
+      locationStatus.value = `已推送骑手位置 (${Number(updated.riderLocation.lng).toFixed(5)}, ${Number(updated.riderLocation.lat).toFixed(5)})`
+    }
+  } catch (e) {
+    locationStatus.value = e?.message || '模拟推进失败'
+    stopAutoSimulate()
+  }
+}
+
+function stopAutoSimulate() {
+  if (simTimer) {
+    clearInterval(simTimer)
+    simTimer = null
+  }
+  autoSimulating.value = false
+}
+
+async function toggleAutoSimulate() {
+  if (autoSimulating.value) {
+    stopAutoSimulate()
+    locationStatus.value = '已暂停自动模拟配送'
+    return
+  }
+  if (!activeTrackedOrder.value) return
+  autoSimulating.value = true
+  simPct = 10
+  await stepSimulate(simPct)
+  simTimer = setInterval(async () => {
+    simPct += 15
+    if (simPct >= 100) {
+      await stepSimulate(100)
+      stopAutoSimulate()
+      locationStatus.value = '已模拟抵达收货点，可点击“确认送达”完成配送'
+      return
+    }
+    await stepSimulate(simPct)
+  }, 2400)
+}
+
 onMounted(load)
+onBeforeUnmount(() => {
+  stopGpsWatch()
+  stopAutoSimulate()
+})
 </script>
 
 <template>
@@ -98,6 +223,30 @@ onMounted(load)
 
     <p v-if="loading" class="state-tip">加载中…</p>
     <p v-if="message" class="error-banner">{{ message }}</p>
+
+    <section v-if="activeTrackedOrder" class="panel map-panel" data-testid="rider-map-panel">
+      <div class="panel-head">
+        <h3>实时配送地图 · {{ activeTrackedOrder.orderNo }}</h3>
+        <div class="map-ctrl-bar">
+          <button type="button" class="ctrl-btn" :class="{ active: gpsWatching }" @click="toggleGpsWatch">
+            {{ gpsWatching ? '停止 GPS 上报' : '开启 GPS 上报' }}
+          </button>
+          <button type="button" class="ctrl-btn" @click="stepSimulate()">
+            模拟前进
+          </button>
+          <button type="button" class="ctrl-btn primary" @click="toggleAutoSimulate">
+            {{ autoSimulating ? '暂停模拟' : '自动模拟配送' }}
+          </button>
+        </div>
+      </div>
+      <p v-if="locationStatus" class="loc-status">{{ locationStatus }}</p>
+      <OrderTrackingMap
+        :order-id="activeTrackedOrder.id"
+        :order-status="activeTrackedOrder.status"
+        :external-tracking="latestTracking"
+        compact
+      />
+    </section>
 
     <section class="panel">
       <div class="panel-head">
@@ -171,13 +320,21 @@ onMounted(load)
               <span v-if="o.createdAt">{{ formatDateTime(o.createdAt) }}</span>
             </div>
           </div>
-          <button
-            v-if="o.status === 'DELIVERING'"
-            type="button"
-            class="deliver-btn"
-            :data-testid="`rider-deliver-${o.id}`"
-            @click="deliver(o)"
-          >确认送达</button>
+          <div class="task-actions">
+            <button
+              v-if="o.status === 'DELIVERING'"
+              type="button"
+              class="map-pick-btn"
+              @click="selectedOrderId = o.id"
+            >地图追踪</button>
+            <button
+              v-if="o.status === 'DELIVERING'"
+              type="button"
+              class="deliver-btn"
+              :data-testid="`rider-deliver-${o.id}`"
+              @click="deliver(o)"
+            >确认送达</button>
+          </div>
         </article>
       </div>
     </section>
@@ -429,6 +586,56 @@ onMounted(load)
 .deliver-btn {
   background: #1f7a3e;
   color: #ffffff;
+}
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+.map-pick-btn {
+  border: 1px solid #ff6a00;
+  background: #fff5ee;
+  color: #e34d1c;
+  border-radius: 999px;
+  padding: 0.48rem 0.9rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.map-ctrl-bar {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.ctrl-btn {
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  padding: 0.3rem 0.78rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.active {
+  border-color: #16a34a;
+  background: #ecfdf5;
+  color: #15803d;
+}
+.ctrl-btn.primary {
+  border-color: transparent;
+  background: var(--brand-gradient);
+  color: #ffffff;
+}
+.loc-status {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  color: #047857;
+  background: #ecfdf5;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
 }
 @media (max-width: 600px) {
   .stat-strip {

@@ -14,6 +14,10 @@ vi.mock('@/api/merchant', () => ({
   updateMyShopBusinessCategories: vi.fn(),
 }))
 vi.mock('@/api/upload', () => ({ uploadImage: vi.fn() }))
+vi.mock('@/api/v2/map', () => ({
+  getMerchantShopLocation: vi.fn().mockResolvedValue(null),
+  updateMerchantShopLocation: vi.fn().mockResolvedValue(null),
+}))
 
 import { getMyMerchant, getMyShopBusinessCategories, listBusinessCategories } from '@/api/merchant'
 import { uploadImage } from '@/api/upload'

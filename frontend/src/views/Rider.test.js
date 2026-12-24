@@ -9,6 +9,12 @@ vi.mock('@/api/order', () => ({
   claimOrder: vi.fn(),
   deliverOrder: vi.fn(),
 }))
+vi.mock('@/api/v2/map', () => ({
+  getOrderTracking: vi.fn().mockResolvedValue(null),
+  subscribeOrderTracking: vi.fn(() => () => {}),
+  reportRiderLocation: vi.fn().mockResolvedValue(null),
+  simulateRiderMove: vi.fn().mockResolvedValue(null),
+}))
 
 import { claimOrder, deliverOrder, listRiderAvailable, listRiderOrders } from '@/api/order'
 import { mountView } from '@/test/mountView'

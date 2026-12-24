@@ -5,6 +5,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/order', () => ({ getOrder: vi.fn(), listOrders: vi.fn(), createOrder: vi.fn(), requestRefund: vi.fn() }))
+vi.mock('@/api/v2/map', () => ({
+  getOrderTracking: vi.fn().mockResolvedValue(null),
+  subscribeOrderTracking: vi.fn(() => () => {}),
+}))
 
 import { getOrder, requestRefund } from '@/api/order'
 import { mountView } from '@/test/mountView'

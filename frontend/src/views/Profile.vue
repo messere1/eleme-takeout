@@ -2,7 +2,9 @@
 import { closeWithBonusConfirmation } from '@/api/closeWallet'
 import { onMounted, reactive, ref } from 'vue'
 import { getProfile, updateProfile, deleteAccount } from '@/api/user'
+import { getMyMapLocation, updateMyMapLocation } from '@/api/v2/map'
 import ImageUploader from '@/components/ImageUploader.vue'
+import LocationPickerMap from '@/components/map/LocationPickerMap.vue'
 import { session } from '@/utils/session'
 import { useRouter } from 'vue-router'
 
@@ -48,6 +50,10 @@ async function save() {
   } finally {
     saving.value = false
   }
+}
+
+function onUserLocationSaved(saved) {
+  if (saved?.address) form.address = saved.address
 }
 
 onMounted(load)
@@ -103,6 +109,14 @@ onMounted(load)
         maxlength="255"
       />
     </div>
+
+    <LocationPickerMap
+      title="收货地址地图选点"
+      :initial-address="form.address"
+      :load-fn="getMyMapLocation"
+      :save-fn="updateMyMapLocation"
+      @saved="onUserLocationSaved"
+    />
 
     <p v-if="message" data-testid="profile-message" role="status" class="profile-message">
       {{ message }}

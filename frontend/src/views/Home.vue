@@ -1,16 +1,18 @@
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import HomeCategoryStrip from '@/components/home/HomeCategoryStrip.vue'
 import HomeFilterBar from '@/components/home/HomeFilterBar.vue'
 import HomeHero from '@/components/home/HomeHero.vue'
 import HomeRecommendCard from '@/components/home/HomeRecommendCard.vue'
 import HomeShopCard from '@/components/home/HomeShopCard.vue'
+import NearbyShopsMap from '@/components/map/NearbyShopsMap.vue'
 import { useScrollRelay } from '@/composables/useScrollRelay'
 import { useShopFeed } from '@/composables/useShopFeed'
 import { scrollHorizontallyOnWheel } from '@/utils/scroll'
 
 const router = useRouter()
+const showNearbyMap = ref(false)
 
 function goSearch(q) {
   if (typeof q === 'string' && q.trim()) {
@@ -109,8 +111,19 @@ onMounted(() => {
             <h2 class="section-title">{{ activeCategoryName }}</h2>
             <span v-if="displayedShops.length" class="shop-count">共 {{ displayedShops.length }} 家</span>
           </div>
-          <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
+          <div class="feed-head-actions">
+            <button
+              type="button"
+              class="map-toggle-btn"
+              :class="{ active: showNearbyMap }"
+              data-testid="home-map-toggle"
+              @click="showNearbyMap = !showNearbyMap"
+            >{{ showNearbyMap ? '收起地图' : '地图找店' }}</button>
+            <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
+          </div>
         </div>
+
+        <NearbyShopsMap v-if="showNearbyMap" />
 
         <HomeFilterBar
           v-model:sort-key="sortKey"
@@ -252,6 +265,25 @@ onMounted(() => {
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+}
+.feed-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.map-toggle-btn {
+  border: 1px solid #ff6a00;
+  background: #fff5ee;
+  color: #e34d1c;
+  border-radius: 999px;
+  padding: 0.28rem 0.78rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.map-toggle-btn.active {
+  background: #ff5a1f;
+  color: #ffffff;
 }
 
 /* 猜你喜欢卷轴 */

@@ -5,6 +5,7 @@ import cn.edu.tju.takeout.cart.CartMapper;
 import cn.edu.tju.takeout.common.BusinessException;
 import cn.edu.tju.takeout.common.ContactMask;
 import cn.edu.tju.takeout.common.PageRequest;
+import cn.edu.tju.takeout.map.MapService;
 import cn.edu.tju.takeout.merchant.MerchantMapper;
 import cn.edu.tju.takeout.points.PointRefundService;
 import cn.edu.tju.takeout.product.ProductMapper;
@@ -37,6 +38,9 @@ public class OrderService {
     private final MerchantMapper merchantMapper;
     @org.springframework.beans.factory.annotation.Value("${takeout.wallet.enabled:true}")
     private boolean walletEnabled;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MapService mapService;
 
     private final Clock clock;
 
@@ -89,6 +93,9 @@ public class OrderService {
         }
 
         orderMapper.insert(order);
+        if (mapService != null) {
+            mapService.snapshotOrderCoordinatesIfAvailable(order.getId(), shopId, userId);
+        }
 
         List<OrderItem> orderItems = new ArrayList<>();
         for (CartCheckoutLine line : selection.lines()) {

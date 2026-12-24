@@ -5,6 +5,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/user', () => ({ getProfile: vi.fn(), updateProfile: vi.fn(), deleteAccount: vi.fn() }))
+vi.mock('@/api/v2/map', () => ({
+  getMyMapLocation: vi.fn().mockResolvedValue(null),
+  updateMyMapLocation: vi.fn().mockResolvedValue(null),
+}))
 
 import { getProfile, updateProfile } from '@/api/user'
 import { mountView } from '@/test/mountView'

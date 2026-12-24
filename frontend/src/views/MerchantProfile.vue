@@ -2,7 +2,9 @@
 import { closeWithBonusConfirmation } from '@/api/closeWallet'
 import { onMounted, ref } from 'vue'
 import { getMyMerchant, updateMyMerchant, listBusinessCategories, deleteMyMerchant, getMyShopBusinessCategories, updateMyShopBusinessCategories } from '@/api/merchant'
+import { getMerchantShopLocation, updateMerchantShopLocation } from '@/api/v2/map'
 import ImageUploader from '@/components/ImageUploader.vue'
+import LocationPickerMap from '@/components/map/LocationPickerMap.vue'
 
 const info = ref({
   merchantName: '',
@@ -36,6 +38,9 @@ onMounted(async () => {
 })
 async function save(){if(selectedCategoryIds.value.length<1||selectedCategoryIds.value.length>3){message.value='请选择一至三个经营品类';return}try{const [me]=await Promise.all([updateMyMerchant({businessScope:info.value.businessScope||'多品类',shopName:info.value.shopName,shopAddress:info.value.shopAddress}),updateMyShopBusinessCategories(selectedCategoryIds.value)]);info.value={...info.value,...me};message.value='资料已保存'}catch(e){message.value=e?.message||'保存失败'}}
 async function remove(){if(!window.confirm('确认注销商家账号？请先完成订单、处理退款和提现，并清算钱包余额及欠款。仍可退款的订单需等收货满48小时。'))return;try{if (!await closeWithBonusConfirmation(deleteMyMerchant)) return;location.href=import.meta.env.BASE_URL+'login'}catch(e){message.value=e?.message||'注销失败'}}
+function onShopLocationSaved(saved) {
+  if (saved?.address) info.value.shopAddress = saved.address
+}
 </script>
 
 <template>
@@ -54,6 +59,16 @@ async function remove(){if(!window.confirm('确认注销商家账号？请先完
       <div><dt>店铺地址</dt><dd><input v-model="info.shopAddress" /></dd></div>
       <div><dt>营业状态</dt><dd>{{ info.shopStatus || '（未填写）' }}</dd></div>
     </dl>
+
+    <div class="map-picker-wrap">
+      <LocationPickerMap
+        title="店铺地图坐标"
+        :initial-address="info.shopAddress"
+        :load-fn="getMerchantShopLocation"
+        :save-fn="updateMerchantShopLocation"
+        @saved="onShopLocationSaved"
+      />
+    </div>
 
     <section class="uploads">
       <ImageUploader
@@ -152,6 +167,9 @@ async function remove(){if(!window.confirm('确认注销商家账号？请先完
   flex-direction: column;
   gap: 0.75rem;
   margin-top: 1.1rem;
+}
+.map-picker-wrap {
+  margin-top: 0.95rem;
 }
 .actions {
   display: flex;

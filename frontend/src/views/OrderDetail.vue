@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
 import { getOrderReview } from '@/api/v2/reviews'
 import { openConversation } from '@/api/v2/chat'
+import OrderTrackingMap from '@/components/map/OrderTrackingMap.vue'
 import RefundForm from '@/components/order/RefundForm.vue'
 import { canPayOrder } from '@/domain/order'
 import { parseEvidenceUrls, validateRefundInput } from '@/domain/refund'
@@ -46,6 +47,10 @@ const showRefundHint = computed(
 
 // 支付只对未支付订单开放（领域规则统一在 domain/order）。
 const canPay = computed(() => canPayOrder(detail.value))
+const showTrackingMap = computed(() => {
+  const st = detail.value?.status
+  return st === 'ACCEPTED' || st === 'DELIVERING' || st === 'DELIVERED' || st === 'COMPLETED'
+})
 
 async function contact(peerRole) {
   if (!detail.value || contacting.value) return
@@ -212,6 +217,12 @@ async function submitRefund() {
         <p v-if="detail.userPhoneMasked">联系电话：{{ detail.userPhoneMasked }}</p>
         <p v-if="detail.userAddress">收货地址：{{ detail.userAddress }}</p>
       </div>
+
+      <OrderTrackingMap
+        v-if="showTrackingMap"
+        :order-id="detail.id"
+        :order-status="detail.status"
+      />
 
       <ul class="item-list">
         <li
