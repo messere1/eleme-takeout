@@ -103,6 +103,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v2/wallets/**").hasAnyRole("CUSTOMER","MERCHANT")
                         .requestMatchers("/api/v2/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v2/merchant/**").hasRole("MERCHANT")
+                        // 配送地图：顾客、本店商家、所属骑手与管理员可读，归属校验在服务层完成
+                        .requestMatchers(HttpMethod.GET, "/api/v2/orders/*/map")
+                        .hasAnyRole("CUSTOMER", "MERCHANT", "RIDER", "ADMIN")
                         .requestMatchers("/api/v2/orders/**","/api/v2/refunds").hasRole("CUSTOMER")
                         .requestMatchers("/api/v2/refunds/*").hasAnyRole("CUSTOMER","MERCHANT","ADMIN")
                         .anyRequest().authenticated())

@@ -174,6 +174,12 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
               @click="complete(order)"
             >完成</button>
             <span v-if="order.status === 'ACCEPTED'" class="order-hint">送达后由顾客确认收货</span>
+            <RouterLink
+              v-if="order.status !== 'CANCELLED'"
+              :to="`/merchant/orders/${order.id}/map`"
+              class="map-link"
+              :data-testid="`order-mgmt-map-${order.id}`"
+            >查看配送</RouterLink>
           </div>
         </li>
       </ul>
@@ -282,6 +288,19 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
 .order-hint {
   color: #aaa;
   font-size: 0.78rem;
+}
+.map-link {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #cfe3ff;
+  border-radius: 999px;
+  padding: 0.28rem 0.8rem;
+  background: #f3f9ff;
+  color: #1a6fd6;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
 }
 .mo-kpis {
   display: grid;

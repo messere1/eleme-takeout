@@ -1,6 +1,11 @@
 import { get, httpV2, post } from './client'
 import { session } from '@/utils/session'
 
+// 示意配送地图（DeliveryMap.vue 使用）
+export function getOrderMap(orderId) {
+  return get(`/orders/${orderId}/map`)
+}
+
 export function listMapShops(params = {}) {
   return get('/map/shops', params)
 }

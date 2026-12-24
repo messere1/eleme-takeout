@@ -26,6 +26,7 @@ import AdminPoints from '@/views/AdminPoints.vue'
 import AdminRefunds from '@/views/AdminRefunds.vue'
 import AdminMonitor from '@/views/AdminMonitor.vue'
 import OrderReview from '@/views/OrderReview.vue'
+import DeliveryMap from '@/views/DeliveryMap.vue'
 import ShopReviews from '@/views/ShopReviews.vue'
 import MerchantReviews from '@/views/MerchantReviews.vue'
 import Messages from '@/views/Messages.vue'
@@ -44,6 +45,7 @@ const routes = [
   { path: '/cart', name: 'cart', component: Cart },
   { path: '/orders', name: 'orders', component: Orders },
   { path: '/orders/:id', name: 'order-detail', component: OrderDetail },
+  { path: '/orders/:id/map', name: 'order-map', component: DeliveryMap },
   { path: '/orders/:id/review', name: 'order-review', component: OrderReview },
   { path: '/messages', name: 'messages', component: Messages },
   { path: '/messages/:id', name: 'chat', component: ChatRoom },
@@ -53,6 +55,7 @@ const routes = [
   { path: '/merchant', name: 'merchant-console', component: MerchantConsole },
   { path: '/merchant/products', name: 'merchant-products', component: MerchantProducts },
   { path: '/merchant/orders', name: 'merchant-orders', component: MerchantOrders },
+  { path: '/merchant/orders/:id/map', name: 'merchant-order-map', component: DeliveryMap },
   { path: '/merchant/reviews', name: 'merchant-reviews', component: MerchantReviews },
   { path: '/merchant/messages', name: 'merchant-messages', component: Messages },
   { path: '/merchant/messages/:id', name: 'merchant-chat', component: ChatRoom },
@@ -73,6 +76,7 @@ const routes = [
   { path: '/admin/refunds', name: 'admin-refunds', component: AdminRefunds },
   { path: '/admin/monitor', name: 'admin-monitor', component: AdminMonitor },
   { path: '/rider', name: 'rider', component: Rider },
+  { path: '/rider/orders/:id/map', name: 'rider-order-map', component: DeliveryMap },
   { path: '/rider/messages', name: 'rider-messages', component: Messages },
   { path: '/rider/messages/:id', name: 'rider-chat', component: ChatRoom },
 ]

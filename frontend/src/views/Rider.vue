@@ -326,7 +326,12 @@ onBeforeUnmount(() => {
               type="button"
               class="map-pick-btn"
               @click="selectedOrderId = o.id"
-            >地图追踪</button>
+            >实景追踪</button>
+            <RouterLink
+              :to="`/rider/orders/${o.id}/map`"
+              class="map-link"
+              :data-testid="`rider-map-${o.id}`"
+            >配送地图</RouterLink>
             <button
               v-if="o.status === 'DELIVERING'"
               type="button"
@@ -591,6 +596,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 .map-pick-btn {
@@ -598,10 +604,24 @@ onBeforeUnmount(() => {
   background: #fff5ee;
   color: #e34d1c;
   border-radius: 999px;
-  padding: 0.48rem 0.9rem;
+  padding: 0.45rem 0.9rem;
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+}
+.map-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cfe3ff;
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  background: #f3f9ff;
+  color: #1a6fd6;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
   white-space: nowrap;
 }
 .map-ctrl-bar {
