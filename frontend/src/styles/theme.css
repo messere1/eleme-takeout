@@ -12,17 +12,17 @@
   --brand-gold-deep: #f5b800;
   --brand-gradient: linear-gradient(135deg, #ff7417 0%, #ff4b00 100%);
   --brand-gold-gradient: linear-gradient(135deg, #ffe047 0%, #ffc300 100%);
-  --brand-bg: #f5f6f8;
+  --brand-bg: #f4f5f8;
   --surface-card: #ffffff;
   --surface-subtle: #f7f8fa;
   --text-primary: #171a21;
   --text-secondary: #525b6a;
   --text-muted: #8892a2;
-  --border-soft: rgba(15, 23, 42, 0.068);
-  --border-line: #eceff3;
-  --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.045);
-  --shadow-card-hover: 0 10px 26px rgba(15, 23, 42, 0.085);
-  --card-radius: 14px;
+  --border-soft: rgba(15, 23, 42, 0.065);
+  --border-line: #eaedf2;
+  --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.045);
+  --shadow-card-hover: 0 12px 28px rgba(15, 23, 42, 0.09);
+  --card-radius: 16px;
 
   /* 底部 Tab 栏高度（含全面屏安全区） */
   --tabbar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));

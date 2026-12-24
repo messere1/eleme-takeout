@@ -1,23 +1,23 @@
 // 门店首页的展示配置与筛选/排序规则（策略表驱动，新增排序只需登记比较器）。
 
-export const HOT_KEYWORDS = ['麻辣香锅', '鲜果奶茶', '安格斯牛堡', '豚骨拉面', '炭烤羊肉串', '煎饼果子', '轻食沙拉']
+export const HOT_KEYWORDS = ['麻辣香锅', '港式烧腊', '生椰拿铁', '油泼扯面', '十三香小龙虾', '鲜果奶茶', '潮汕牛肉丸', '煎饼果子']
 
 export const SEARCH_HOT = [
   { word: '麻辣香锅', hot: true },
-  { word: '鲜果奶茶', hot: true },
-  { word: '煎饼果子', hot: true },
-  { word: '汉堡', hot: false },
-  { word: '拉面', hot: false },
-  { word: '烧烤', hot: false },
-  { word: '甜品', hot: false },
-  { word: '轻食', hot: false },
+  { word: '生椰拿铁', hot: true },
+  { word: '港式烧腊', hot: true },
+  { word: '十三香小龙虾', hot: true },
+  { word: '油泼扯面', hot: false },
+  { word: '鲜果奶茶', hot: false },
+  { word: '潮汕牛肉丸', hot: false },
+  { word: '煎饼果子', hot: false },
 ]
 
 export const PROMO_TILES = [
-  { title: '红包卡券', sub: '满减红包下单立减', badge: '领券', to: '/coupons', tone: 'orange' },
-  { title: '积分商城', sub: '积分兑换无门槛券', badge: '积分', to: '/points', tone: 'gold' },
-  { title: '我的钱包', sub: '余额充值快捷付款', badge: '余额', to: '/wallet', tone: 'blue' },
-  { title: '夜宵烧烤', sub: '炭火烤串热乎送达', badge: '夜宵', query: '烧烤', tone: 'purple' },
+  { title: '红包卡券', sub: '满减叠加下单立减', badge: '领券', to: '/coupons', tone: 'orange', icon: 'coupon' },
+  { title: '积分商城', sub: '26款热销美食积分兑', badge: '好礼', to: '/points', tone: 'gold', icon: 'points' },
+  { title: 'VIP 钱包', sub: '充赠免息授信快捷付', badge: '尊享', to: '/wallet', tone: 'blue', icon: 'wallet' },
+  { title: '夜宵龙虾', sub: '十三香小龙虾炭烤直达', badge: '热销', query: '龙虾', tone: 'purple', icon: 'night' },
 ]
 
 export const CATEGORY_META = {

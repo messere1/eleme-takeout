@@ -47,6 +47,9 @@ const emit = defineEmits(['add'])
       <div class="product-stats">
         <span>月售 {{ getDishMeta(product, index).monthlySales }}</span>
         <span>好评率 {{ getDishMeta(product, index).likeRate }}%</span>
+        <span v-if="product.pointsEnabled && product.pointsPrice" class="points-tag">
+          {{ product.pointsPrice }}积分可兑
+        </span>
         <span v-if="product.stock !== undefined && product.stock <= 5" class="low-stock">
           {{ product.stock > 0 ? `仅剩 ${product.stock} 份` : '已售罄' }}
         </span>
@@ -90,8 +93,10 @@ const emit = defineEmits(['add'])
 .dish-media {
   position: relative;
   flex-shrink: 0;
-  width: 6.2rem;
-  height: 6.2rem;
+  width: 6.4rem;
+  height: 6.4rem;
+  border-radius: 12px;
+  overflow: hidden;
 }
 .dish-thumb {
   width: 100%;
@@ -102,6 +107,10 @@ const emit = defineEmits(['add'])
   align-items: center;
   justify-content: center;
   font-size: 2.6rem;
+  transition: transform 0.3s ease;
+}
+.product-card:hover .dish-thumb {
+  transform: scale(1.06);
 }
 .dish-badge {
   position: absolute;
@@ -149,6 +158,13 @@ const emit = defineEmits(['add'])
 }
 .low-stock {
   color: #e63e00;
+  font-weight: 600;
+}
+.points-tag {
+  color: #b45309;
+  background: #fef3c7;
+  border-radius: 5px;
+  padding: 0.04rem 0.35rem;
   font-weight: 600;
 }
 .product-foot {

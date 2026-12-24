@@ -80,21 +80,24 @@ defineProps({
   display: block;
   width: 100%;
   aspect-ratio: 4 / 1;
-  max-height: 14.5rem;
+  max-height: 15.5rem;
   object-fit: cover;
   object-position: center;
-  border-radius: 16px;
+  border-radius: 20px;
   background: #fff4ec;
+  filter: brightness(0.92) contrast(1.04);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
 }
 .shop-head {
   display: flex;
   align-items: flex-start;
-  gap: 1rem;
-  padding: 1rem 1.1rem;
-  background: #ffffff;
-  border-radius: 16px;
-  border: 1px solid #f0f1f5;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  gap: 1.05rem;
+  padding: 1.15rem 1.25rem;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(8px);
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
 }
 .shop-head.overlap {
   margin: -2.2rem 0.85rem 0;

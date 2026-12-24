@@ -362,15 +362,29 @@ onMounted(async () => {
   gap: 1rem;
 }
 .points-head {
-  background: linear-gradient(120deg, #ffb020, #ff7a18);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #2b1d0e 0%, #6b3b09 48%, #e67e00 100%);
   color: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.2rem 1.4rem;
+  border-radius: 20px;
+  padding: 1.45rem 1.6rem;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
+  box-shadow: 0 12px 28px rgba(180, 95, 0, 0.22);
+}
+.points-head::after {
+  content: '';
+  position: absolute;
+  right: -3rem;
+  top: -3rem;
+  width: 12rem;
+  height: 12rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 102, 0.32) 0%, rgba(255, 224, 102, 0) 70%);
+  pointer-events: none;
 }
 .eyebrow {
   margin: 0;

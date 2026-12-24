@@ -86,6 +86,24 @@ onMounted(() => {
     <div ref="browseBlock" class="browse-block" @scroll.passive="maybeLoadMore">
       <HomeHero @search="goSearch" @open-tile="handleTileClick" />
 
+      <div class="campus-bar">
+        <div class="campus-stats">
+          <span class="c-stat"><strong>18</strong> 家校园严选门店</span>
+          <span class="c-sep" aria-hidden="true">·</span>
+          <span class="c-stat"><strong>150+</strong> 道现做热食</span>
+          <span class="c-sep" aria-hidden="true">·</span>
+          <span class="c-stat"><strong>高德实景</strong> 骑手实时追踪</span>
+        </div>
+        <button
+          type="button"
+          class="campus-map-cta"
+          @click="showNearbyMap = !showNearbyMap"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          {{ showNearbyMap ? '收起高德地图' : '高德地图找附近好店' }}
+        </button>
+      </div>
+
       <HomeCategoryStrip
         :categories="categories"
         :active-category-id="activeCategoryId"
@@ -284,6 +302,53 @@ onMounted(() => {
 .map-toggle-btn.active {
   background: #ff5a1f;
   color: #ffffff;
+}
+.campus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 1rem;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #ffffff 0%, #fff8f3 100%);
+  border: 1px solid rgba(255, 85, 0, 0.14);
+  box-shadow: var(--shadow-card);
+}
+.campus-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+.c-stat strong {
+  color: #e64500;
+  font-family: var(--font-num);
+  font-weight: 700;
+}
+.c-sep {
+  color: #d1d5db;
+}
+.campus-map-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.36rem 0.92rem;
+  background: var(--brand-gradient);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(255, 85, 0, 0.22);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.campus-map-cta:hover {
+  transform: translateY(-1px);
+  opacity: 0.95;
 }
 
 /* 猜你喜欢卷轴 */

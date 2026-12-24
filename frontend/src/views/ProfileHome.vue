@@ -33,10 +33,10 @@ const balance = computed(() => wallet.value?.availableAmount ?? '0.00')
 const withdrawable = computed(() => wallet.value?.withdrawableAmount ?? '0.00')
 
 const orderEntries = computed(() => [
-  { key: 'ALL', label: '全部', icon: '🧾', count: counts.value.all },
-  { key: 'TO_RECEIVE', label: '待收货/使用', icon: '📦', count: counts.value.toReceive },
-  { key: 'TO_REVIEW', label: '待评价', icon: '💬', count: counts.value.toReview },
-  { key: 'AFTER_SALE', label: '退款/售后', icon: '↩️', count: counts.value.afterSale },
+  { key: 'ALL', label: '全部', icon: 'all', count: counts.value.all },
+  { key: 'TO_RECEIVE', label: '待收货/使用', icon: 'receive', count: counts.value.toReceive },
+  { key: 'TO_REVIEW', label: '待评价', icon: 'review', count: counts.value.toReview },
+  { key: 'AFTER_SALE', label: '退款/售后', icon: 'refund', count: counts.value.afterSale },
 ])
 
 function goOrders(tab) {
@@ -115,7 +115,12 @@ onMounted(async () => {
           :data-testid="`profile-order-${entry.key.toLowerCase().replace('_', '-')}`"
           @click="goOrders(entry.key)"
         >
-          <span class="entry-ico">{{ entry.icon }}</span>
+          <span class="entry-ico" :class="`tone-${entry.icon}`" aria-hidden="true">
+            <svg v-if="entry.icon === 'all'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+            <svg v-else-if="entry.icon === 'receive'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
+            <svg v-else-if="entry.icon === 'review'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8M8 13h5"/></svg>
+            <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </span>
           <span class="entry-label">{{ entry.label }}</span>
           <i v-if="entry.count" class="entry-badge">{{ entry.count }}</i>
         </button>
@@ -147,16 +152,28 @@ onMounted(async () => {
       <div class="card-head"><h3>更多功能</h3></div>
       <div class="func-grid">
         <RouterLink to="/profile/edit" class="func" data-testid="profile-func-info">
-          <span class="func-ico">📝</span><span>个人资料</span>
+          <span class="func-ico ico-orange" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </span>
+          <span>个人资料</span>
         </RouterLink>
         <RouterLink to="/wallet" class="func" data-testid="profile-link-wallet">
-          <span class="func-ico">💰</span><span>钱包</span>
+          <span class="func-ico ico-blue" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+          </span>
+          <span>钱包</span>
         </RouterLink>
         <RouterLink to="/points" class="func" data-testid="profile-link-points">
-          <span class="func-ico">🎁</span><span>积分商城</span>
+          <span class="func-ico ico-gold" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </span>
+          <span>积分商城</span>
         </RouterLink>
         <RouterLink to="/coupons" class="func" data-testid="profile-link-coupons">
-          <span class="func-ico">🧧</span><span>红包卡券</span>
+          <span class="func-ico ico-rose" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg>
+          </span>
+          <span>红包卡券</span>
         </RouterLink>
       </div>
     </section>
@@ -355,9 +372,22 @@ onMounted(async () => {
   background: #fff6f0;
 }
 .entry-ico {
-  font-size: 1.5rem;
-  line-height: 1;
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: #fff4ec;
+  color: #ea4b00;
+  transition: transform 0.16s ease;
 }
+.order-entry:hover .entry-ico {
+  transform: translateY(-2px);
+}
+.entry-ico.tone-all { background: #fff3eb; color: #ea4b00; }
+.entry-ico.tone-receive { background: #edf5ff; color: #1d4ed8; }
+.entry-ico.tone-review { background: #fef9e7; color: #b45309; }
+.entry-ico.tone-refund { background: #f3f0ff; color: #6d28d9; }
 .entry-label {
   font-size: 0.78rem;
   white-space: nowrap;
@@ -424,8 +454,20 @@ onMounted(async () => {
   color: #ff4500;
 }
 .func-ico {
-  font-size: 1.45rem;
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  transition: transform 0.16s ease;
 }
+.func:hover .func-ico {
+  transform: translateY(-2px);
+}
+.func-ico.ico-orange { background: #fff3eb; color: #ea4b00; }
+.func-ico.ico-blue { background: #edf5ff; color: #1d4ed8; }
+.func-ico.ico-gold { background: #fef7e0; color: #b45309; }
+.func-ico.ico-rose { background: #fff0f3; color: #e11d48; }
 .me-name, .vip-chip, .banner-tag, .card-head h3, .stat b, .wallet-cell b {
   font-weight: 600;
 }
