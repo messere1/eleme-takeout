@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { listMapShops } from '@/api/v2/map'
 import { DEFAULT_CENTER, formatDistance, loadAMap, requestBrowserGcj02Location } from '@/utils/amap'
+import { getShopMeta } from '@/utils/shopMeta'
 
 const router = useRouter()
 const mapEl = ref(null)
@@ -12,12 +13,14 @@ const center = ref([...DEFAULT_CENTER])
 const loading = ref(true)
 const locating = ref(false)
 const mapError = ref('')
-const locateTip = ref('当前参考位置：天津大学卫津路校区')
+const locateTip = ref('当前参考位置：天津大学卫津路校区 · 点击地图上任意店铺标点即可进店点餐')
 
 let mapInstance = null
 let AMapRef = null
 let markers = []
+let markerByShopId = new Map()
 let userMarker = null
+let infoWindow = null
 
 function escapeHtml(text) {
   return String(text || '')
@@ -27,11 +30,71 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;')
 }
 
+function resolvePhotoUrl(imageUrl) {
+  if (!imageUrl) return ''
+  if (/^https?:\/\//i.test(imageUrl)) return imageUrl
+  const base = import.meta.env.BASE_URL || '/'
+  if (imageUrl.startsWith(base)) return imageUrl
+  return `${base.replace(/\/$/, '')}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`
+}
+
+function visitShop(shop) {
+  if (!shop?.id) return
+  router.push(`/shops/${shop.id}`)
+}
+
+function buildInfoWindowDom(shop) {
+  const meta = getShopMeta(shop)
+  const imgSrc = resolvePhotoUrl(shop.imageUrl)
+  const wrap = document.createElement('div')
+  wrap.className = 'tk-iw-card'
+  wrap.innerHTML = `
+    <div class="tk-iw-top">
+      ${imgSrc ? `<img class="tk-iw-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(shop.shopName)}" />` : '<div class="tk-iw-img tk-iw-ph">店</div>'}
+      <div class="tk-iw-body">
+        <strong class="tk-iw-title">${escapeHtml(shop.shopName)}</strong>
+        <div class="tk-iw-meta">
+          <span class="tk-iw-star">★ ${meta.rating.toFixed(1)}</span>
+          <span>距您 ${escapeHtml(formatDistance(shop.distanceMeters))}</span>
+          <span>约 ${shop.estimatedMinutes} 分钟</span>
+        </div>
+        <div class="tk-iw-addr">${escapeHtml(shop.shopAddress || '校园合作门店')}</div>
+      </div>
+    </div>
+    <div class="tk-iw-foot">
+      <span class="tk-iw-promo">${escapeHtml(meta.promos?.[0] || '现点现做')}</span>
+      <button type="button" class="tk-iw-go" data-testid="map-info-enter-${shop.id}">进入店铺点餐 →</button>
+    </div>
+  `
+  wrap.addEventListener('click', () => visitShop(shop))
+  return wrap
+}
+
+function openShopPopup(shop) {
+  selected.value = shop
+  if (!mapInstance || !AMapRef || !shop) return
+  const pos = [Number(shop.lng), Number(shop.lat)]
+  mapInstance.panTo(pos)
+  if (!infoWindow) {
+    infoWindow = new AMapRef.InfoWindow({
+      isCustom: false,
+      offset: new AMapRef.Pixel(0, -34),
+      closeWhenClickMap: true,
+    })
+  }
+  infoWindow.setContent(buildInfoWindowDom(shop))
+  infoWindow.open(mapInstance, pos)
+}
+
 function clearMarkers() {
+  if (infoWindow) {
+    try { infoWindow.close() } catch { /* ignore */ }
+  }
   if (mapInstance && markers.length) {
     mapInstance.remove(markers)
   }
   markers = []
+  markerByShopId = new Map()
 }
 
 function renderMarkers() {
@@ -54,18 +117,26 @@ function renderMarkers() {
   for (const shop of shops.value) {
     const m = new AMap.Marker({
       position: [Number(shop.lng), Number(shop.lat)],
-      content: `<div class="tk-pin tk-pin-shop"><span class="tk-pin-ico">店</span><span class="tk-pin-txt">${escapeHtml(shop.shopName)}</span></div>`,
+      content: `<div class="tk-pin tk-pin-shop tk-clickable" title="点击查看并进入 ${escapeHtml(shop.shopName)}"><span class="tk-pin-ico">店</span><span class="tk-pin-txt">${escapeHtml(shop.shopName)}</span><span class="tk-pin-go">›</span></div>`,
       offset: new AMap.Pixel(-16, -34),
       zIndex: 115,
+      clickable: true,
+      cursor: 'pointer',
     })
     m.on('click', () => {
-      selected.value = shop
+      // 首次点击弹出门店卡片（带一键进店按钮），再次点击已选中标点直接进店点餐
+      if (selected.value?.id === shop.id && infoWindow?.getIsOpen?.()) {
+        visitShop(shop)
+        return
+      }
+      openShopPopup(shop)
     })
     markers.push(m)
+    markerByShopId.set(shop.id, m)
   }
   if (markers.length) {
     mapInstance.add(markers)
-    mapInstance.setFitView([userMarker, ...markers], false, [45, 45, 45, 45], 16)
+    mapInstance.setFitView([userMarker, ...markers], false, [52, 52, 52, 52], 16)
   }
 }
 
@@ -90,7 +161,7 @@ async function locateMe() {
   try {
     const pos = await requestBrowserGcj02Location()
     center.value = [pos.lng, pos.lat]
-    locateTip.value = `已获取实时定位（${pos.lng.toFixed(4)}, ${pos.lat.toFixed(4)}）`
+    locateTip.value = `已获取实时定位（${pos.lng.toFixed(4)}, ${pos.lat.toFixed(4)}）· 点击门店标点即可进店`
     await fetchShops()
   } catch (err) {
     locateTip.value = err?.message || '定位未授权，继续展示天津大学周边店铺'
@@ -118,10 +189,6 @@ async function initMap() {
   }
 }
 
-function visitShop(shop) {
-  router.push(`/shops/${shop.id}`)
-}
-
 onMounted(async () => {
   await fetchShops()
   await initMap()
@@ -147,25 +214,41 @@ onBeforeUnmount(() => {
     <div ref="mapEl" class="nearby-canvas" :class="{ hidden: !!mapError }"></div>
     <p v-if="mapError" class="map-note">{{ mapError }}</p>
 
-    <div v-if="selected" class="selected-card">
-      <div class="selected-info">
-        <strong>{{ selected.shopName }}</strong>
-        <span class="selected-meta num">
-          距您 {{ formatDistance(selected.distanceMeters) }} · 预计 {{ selected.estimatedMinutes }} 分钟送达
-        </span>
-        <span v-if="selected.shopAddress" class="selected-addr">{{ selected.shopAddress }}</span>
+    <div
+      v-if="selected"
+      class="selected-card"
+      role="button"
+      tabindex="0"
+      data-testid="map-selected-card"
+      @click="visitShop(selected)"
+      @keyup.enter="visitShop(selected)"
+    >
+      <div class="selected-left">
+        <img
+          v-if="selected.imageUrl"
+          :src="resolvePhotoUrl(selected.imageUrl)"
+          class="selected-thumb"
+          :alt="selected.shopName"
+        />
+        <div class="selected-info">
+          <strong>{{ selected.shopName }}</strong>
+          <span class="selected-meta num">
+            距您 {{ formatDistance(selected.distanceMeters) }} · 预计 {{ selected.estimatedMinutes }} 分钟送达
+          </span>
+          <span v-if="selected.shopAddress" class="selected-addr">{{ selected.shopAddress }}</span>
+        </div>
       </div>
-      <button type="button" class="visit-btn" @click="visitShop(selected)">进店点餐 →</button>
+      <button type="button" class="visit-btn" @click.stop="visitShop(selected)">进店点餐 →</button>
     </div>
 
     <div v-if="shops.length" class="shop-strip">
       <button
-        v-for="s in shops.slice(0, 12)"
+        v-for="s in shops"
         :key="s.id"
         type="button"
         class="shop-chip"
         :class="{ active: selected?.id === s.id }"
-        @click="selected = s"
+        @click="openShopPopup(s)"
       >
         <span class="chip-name">{{ s.shopName }}</span>
         <span class="chip-dist num">{{ formatDistance(s.distanceMeters) }}</span>
@@ -209,7 +292,7 @@ onBeforeUnmount(() => {
 }
 .nearby-canvas {
   width: 100%;
-  height: 300px;
+  height: 360px;
 }
 .nearby-canvas.hidden {
   display: none;
@@ -229,14 +312,33 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   flex-wrap: wrap;
   background: #fffaf6;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.selected-card:hover {
+  background: #fff3ea;
+}
+.selected-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.selected-thumb {
+  width: 3.3rem;
+  height: 3.3rem;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 .selected-info {
   display: flex;
   flex-direction: column;
-  gap: 0.18rem;
+  gap: 0.16rem;
+  min-width: 0;
 }
 .selected-info strong {
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   color: #111827;
 }
 .selected-meta {
@@ -251,12 +353,13 @@ onBeforeUnmount(() => {
 .visit-btn {
   border: 0;
   border-radius: 999px;
-  padding: 0.45rem 1.05rem;
+  padding: 0.48rem 1.15rem;
   background: var(--brand-gradient, linear-gradient(135deg, #ff7a00, #ff4d00));
   color: #ffffff;
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 0.84rem;
+  font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 4px 12px rgba(255, 85, 0, 0.24);
 }
 .shop-strip {
   display: flex;
@@ -287,5 +390,107 @@ onBeforeUnmount(() => {
 .chip-dist {
   color: #6b7280;
   font-size: 0.74rem;
+}
+</style>
+
+<style>
+.tk-pin.tk-clickable {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.tk-pin.tk-clickable:hover {
+  transform: scale(1.06);
+  box-shadow: 0 6px 16px rgba(255, 85, 0, 0.28);
+}
+.tk-pin-go {
+  color: #ff5500;
+  font-weight: 800;
+  margin-left: 1px;
+}
+.tk-iw-card {
+  min-width: 245px;
+  max-width: 290px;
+  padding: 4px 2px 2px;
+  cursor: pointer;
+  font-family: var(--font-sans, sans-serif);
+}
+.tk-iw-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tk-iw-img {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #fff3eb;
+}
+.tk-iw-ph {
+  display: grid;
+  place-items: center;
+  color: #ff5500;
+  font-weight: 700;
+}
+.tk-iw-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tk-iw-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #171a21;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tk-iw-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #525b6a;
+}
+.tk-iw-star {
+  color: #ff5500;
+  font-weight: 700;
+}
+.tk-iw-addr {
+  font-size: 11px;
+  color: #8892a2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tk-iw-foot {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed #eceff3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tk-iw-promo {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e63e00;
+  background: #fff3ed;
+  border: 1px solid #ffd0b8;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.tk-iw-go {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: linear-gradient(135deg, #ff7417 0%, #ff4b00 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import HomeCategoryStrip from '@/components/home/HomeCategoryStrip.vue'
 import HomeFilterBar from '@/components/home/HomeFilterBar.vue'
@@ -13,6 +13,15 @@ import { scrollHorizontallyOnWheel } from '@/utils/scroll'
 
 const router = useRouter()
 const showNearbyMap = ref(false)
+const campusBarRef = ref(null)
+
+async function toggleNearbyMap(scrollIntoView = false) {
+  showNearbyMap.value = !showNearbyMap.value
+  if (showNearbyMap.value && scrollIntoView) {
+    await nextTick()
+    campusBarRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
+}
 
 function goSearch(q) {
   if (typeof q === 'string' && q.trim()) {
@@ -86,7 +95,7 @@ onMounted(() => {
     <div ref="browseBlock" class="browse-block" @scroll.passive="maybeLoadMore">
       <HomeHero @search="goSearch" @open-tile="handleTileClick" />
 
-      <div class="campus-bar">
+      <div ref="campusBarRef" class="campus-bar">
         <div class="campus-stats">
           <span class="c-stat"><strong>18</strong> 家校园严选门店</span>
           <span class="c-sep" aria-hidden="true">·</span>
@@ -97,12 +106,14 @@ onMounted(() => {
         <button
           type="button"
           class="campus-map-cta"
-          @click="showNearbyMap = !showNearbyMap"
+          @click="toggleNearbyMap(false)"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
           {{ showNearbyMap ? '收起高德地图' : '高德地图找附近好店' }}
         </button>
       </div>
+
+      <NearbyShopsMap v-if="showNearbyMap" />
 
       <HomeCategoryStrip
         :categories="categories"
@@ -135,13 +146,11 @@ onMounted(() => {
               class="map-toggle-btn"
               :class="{ active: showNearbyMap }"
               data-testid="home-map-toggle"
-              @click="showNearbyMap = !showNearbyMap"
+              @click="toggleNearbyMap(true)"
             >{{ showNearbyMap ? '收起地图' : '地图找店' }}</button>
             <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
           </div>
         </div>
-
-        <NearbyShopsMap v-if="showNearbyMap" />
 
         <HomeFilterBar
           v-model:sort-key="sortKey"

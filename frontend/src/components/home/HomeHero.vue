@@ -1,5 +1,5 @@
 <script setup>
-// 首页热搜条 + 三图轮播主视觉活动区 + 快捷入口瓷片。
+// 首页热搜条 + 横向平滑轮播图 + 右侧快捷营销瓷片。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { HOT_KEYWORDS, PROMO_TILES } from '@/domain/storefront'
 import { foodPhoto } from '@/utils/foodPhotos'
@@ -11,41 +11,75 @@ const SLIDES = [
     photo: foodPhoto('cantonese-roast'),
     eyebrow: '校园严选 · 午间必吃',
     title: '明炉烧腊与热炒现做，准时热送',
-    desc: '18 家精选合作门店满减叠加，支持虚拟钱包免息授信与积分抵现',
-    perks: ['平均22分钟达', '满减叠积分', '高德实时追踪'],
-    query: '烧腊',
+    desc: '金记港式茶餐厅现烤蜜汁叉烧配丝袜奶茶，满38减7，支持积分抵现',
+    perks: ['平均24分钟达', '满38减7', '高德实时追踪'],
+    cta: '进店点餐',
+    to: '/shops/2013',
   },
   {
     photo: foodPhoto('specialty-coffee'),
     eyebrow: '精品下午茶 · 免配送费',
     title: '现磨生椰拿铁 × 法式现烤可颂',
-    desc: 'SOE 精品豆与动物奶油烘焙，积分商城同步上线 26 款爆款直兑',
-    perks: ['免配送费', '现磨现烤', '260积分起兑'],
-    query: '拿铁',
+    desc: '暮光手冲 SOE 现磨咖啡与焦糖巴斯克，积分商城 260 积分起直兑',
+    perks: ['免配送费', '16分钟极速达', '积分可兑'],
+    cta: '去逛咖啡馆',
+    to: '/shops/2016',
+  },
+  {
+    photo: foodPhoto('shaanxi-noodles'),
+    eyebrow: '人气爆单 · 手工现扯',
+    title: '秦川三合一油泼面 × 酥皮肉夹馍',
+    desc: '现拉宽面泼秦椒热油，配千层酥皮腊汁肉夹馍，满25减5免配送费',
+    perks: ['免配送费', '满25减5', '热乎到寝'],
+    cta: '立即尝鲜',
+    to: '/shops/2014',
   },
   {
     photo: foodPhoto('spicy-crayfish'),
     eyebrow: '深夜食堂 · 宿舍聚餐',
-    title: '十三香小龙虾与果木炭烤热乎到寝',
-    desc: '保温锡纸现烧现送，骑手位置全链路实景可视，满 88 立减 18',
+    title: '十三香小龙虾与果木炭烤热送',
+    desc: '潜江鲜活青壳虾现刷现烧，保温直达，骑手实景位置全程可视',
     perks: ['满88减18', '保温直送', '夜宵专送'],
-    query: '龙虾',
+    cta: '夜宵下单',
+    to: '/shops/2018',
   },
 ]
 
 const current = ref(0)
+const paused = ref(false)
 let timer = null
+let touchStartX = 0
 
 function goSlide(idx) {
   current.value = (idx + SLIDES.length) % SLIDES.length
+}
+
+function openSlide(slide) {
+  emit('open-tile', { to: slide.to })
+}
+
+function onTouchStart(e) {
+  touchStartX = e.touches?.[0]?.clientX || 0
+  paused.value = true
+}
+
+function onTouchEnd(e) {
+  const endX = e.changedTouches?.[0]?.clientX || 0
+  const dx = endX - touchStartX
+  if (Math.abs(dx) > 40) {
+    goSlide(dx < 0 ? current.value + 1 : current.value - 1)
+  }
+  paused.value = false
 }
 
 function startAuto() {
   if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return
   stopAuto()
   timer = setInterval(() => {
-    goSlide(current.value + 1)
-  }, 5500)
+    if (!paused.value) {
+      goSlide(current.value + 1)
+    }
+  }, 4500)
 }
 
 function stopAuto() {
@@ -77,41 +111,68 @@ onBeforeUnmount(stopAuto)
   <section class="hero-stage">
     <div
       class="flash-hero"
-      @mouseenter="stopAuto"
-      @mouseleave="startAuto"
-      @click="emit('search', SLIDES[current].query)"
+      data-testid="home-hero-carousel"
+      @mouseenter="paused = true"
+      @mouseleave="paused = false"
+      @touchstart.passive="onTouchStart"
+      @touchend.passive="onTouchEnd"
     >
-      <img
-        class="hero-photo"
-        :src="SLIDES[current].photo"
-        :alt="SLIDES[current].title"
-        fetchpriority="high"
-      />
-      <div class="hero-brand">
-        <span class="hero-eyebrow">{{ SLIDES[current].eyebrow }}</span>
-        <h2>{{ SLIDES[current].title }}</h2>
-        <p>{{ SLIDES[current].desc }}</p>
-        <div class="hero-perks">
-          <span v-for="perk in SLIDES[current].perks" :key="perk">{{ perk }}</span>
-        </div>
+      <div
+        class="carousel-track"
+        :style="{ transform: `translateX(-${current * 100}%)` }"
+      >
+        <article
+          v-for="slide in SLIDES"
+          :key="slide.title"
+          class="carousel-slide"
+          @click="openSlide(slide)"
+        >
+          <img
+            class="hero-photo"
+            :src="slide.photo"
+            :alt="slide.title"
+            fetchpriority="high"
+          />
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-brand">
+            <span class="hero-eyebrow">{{ slide.eyebrow }}</span>
+            <h2>{{ slide.title }}</h2>
+            <p>{{ slide.desc }}</p>
+            <div class="hero-foot-row">
+              <div class="hero-perks">
+                <span v-for="perk in slide.perks" :key="perk">{{ perk }}</span>
+              </div>
+              <span class="hero-cta">{{ slide.cta }} →</span>
+            </div>
+          </div>
+        </article>
       </div>
 
-      <div class="hero-controls" @click.stop>
-        <div class="hero-dots" role="tablist" aria-label="轮播切换">
-          <button
-            v-for="(slide, idx) in SLIDES"
-            :key="slide.eyebrow"
-            type="button"
-            class="hero-dot"
-            :class="{ active: idx === current }"
-            :aria-label="`切换到第 ${idx + 1} 帧`"
-            @click="goSlide(idx)"
-          ></button>
-        </div>
-        <div class="hero-arrows">
-          <button type="button" class="arrow-btn" aria-label="上一张" @click="goSlide(current - 1)">‹</button>
-          <button type="button" class="arrow-btn" aria-label="下一张" @click="goSlide(current + 1)">›</button>
-        </div>
+      <span class="slide-counter num">{{ current + 1 }} / {{ SLIDES.length }}</span>
+
+      <button
+        type="button"
+        class="side-arrow left"
+        aria-label="上一张"
+        @click.stop="goSlide(current - 1)"
+      >‹</button>
+      <button
+        type="button"
+        class="side-arrow right"
+        aria-label="下一张"
+        @click.stop="goSlide(current + 1)"
+      >›</button>
+
+      <div class="hero-dots" role="tablist" aria-label="轮播切换" @click.stop>
+        <button
+          v-for="(slide, idx) in SLIDES"
+          :key="slide.eyebrow"
+          type="button"
+          class="hero-dot"
+          :class="{ active: idx === current }"
+          :aria-label="`切换到第 ${idx + 1} 帧`"
+          @click="goSlide(idx)"
+        ></button>
       </div>
     </div>
 
@@ -189,22 +250,36 @@ onBeforeUnmount(stopAuto)
 }
 .hero-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   gap: 0.8rem;
   flex: 0 0 auto;
 }
 .flash-hero {
   position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: flex-end;
-  min-height: 13.4rem;
+  min-height: 14.2rem;
   overflow: hidden;
   border-radius: 20px;
   background: #231108;
   color: #fff;
+  box-shadow: 0 10px 28px rgba(35, 17, 8, 0.15);
+}
+.carousel-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 14.2rem;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.carousel-slide {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  min-height: 14.2rem;
+  display: flex;
+  align-items: flex-end;
   cursor: pointer;
-  box-shadow: 0 10px 28px rgba(35, 17, 8, 0.14);
+  overflow: hidden;
 }
 .hero-photo {
   position: absolute;
@@ -213,25 +288,25 @@ onBeforeUnmount(stopAuto)
   height: 100%;
   object-fit: cover;
   object-position: center;
-  z-index: -2;
-  transition: transform 0.55s ease;
+  transition: transform 0.6s ease;
 }
-.flash-hero:hover .hero-photo {
+.carousel-slide:hover .hero-photo {
   transform: scale(1.045);
 }
-.flash-hero::before {
-  content: '';
+.hero-scrim {
   position: absolute;
   inset: 0;
-  z-index: -1;
-  background: linear-gradient(100deg, rgba(20, 9, 4, 0.92) 0%, rgba(28, 12, 5, 0.68) 54%, rgba(28, 12, 5, 0.14) 100%);
+  background: linear-gradient(100deg, rgba(18, 8, 3, 0.92) 0%, rgba(28, 12, 5, 0.66) 55%, rgba(28, 12, 5, 0.15) 100%);
+  pointer-events: none;
 }
 .hero-brand {
-  padding: 1.4rem 1.55rem 2.3rem;
+  position: relative;
+  z-index: 2;
+  padding: 1.45rem 3.1rem 2.35rem 1.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.48rem;
-  max-width: 86%;
+  gap: 0.45rem;
+  width: 100%;
 }
 .hero-eyebrow {
   display: inline-flex;
@@ -245,82 +320,126 @@ onBeforeUnmount(stopAuto)
   box-shadow: 0 2px 8px rgba(255, 200, 0, 0.3);
 }
 .hero-brand h2 {
-  font-size: clamp(1.38rem, 2.7vw, 1.92rem);
-  line-height: 1.2;
+  font-size: clamp(1.36rem, 2.6vw, 1.88rem);
+  line-height: 1.22;
   margin: 0;
   color: #ffffff;
-  letter-spacing: -0.025em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
 }
 .hero-brand p {
   margin: 0;
   font-size: 0.84rem;
   color: rgba(255, 246, 236, 0.92);
   line-height: 1.45;
+  max-width: 34rem;
+}
+.hero-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.2rem;
 }
 .hero-perks {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.42rem;
-  margin-top: 0.18rem;
+  gap: 0.4rem;
 }
 .hero-perks span {
   font-size: 0.72rem;
   font-weight: 600;
-  padding: 0.2rem 0.6rem;
+  padding: 0.2rem 0.58rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(6px);
 }
-.hero-controls {
-  position: absolute;
-  left: 1.55rem;
-  right: 1.15rem;
-  bottom: 0.82rem;
-  display: flex;
+.hero-cta {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  padding: 0.3rem 0.82rem;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #e64500;
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.carousel-slide:hover .hero-cta {
+  background: #ffd100;
+  color: #2b1700;
+  transform: translateX(2px);
+}
+.slide-counter {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.95rem;
+  z-index: 3;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(15, 23, 42, 0.52);
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+.side-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.42);
+  color: #ffffff;
+  font-size: 1.25rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  opacity: 0.82;
+  transition: opacity 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.side-arrow.left { left: 0.65rem; }
+.side-arrow.right { right: 0.65rem; }
+.side-arrow:hover {
+  opacity: 1;
+  background: rgba(255, 85, 0, 0.9);
+  transform: translateY(-50%) scale(1.06);
 }
 .hero-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 0.78rem;
+  transform: translateX(-50%);
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 0.36rem;
+  gap: 0.4rem;
+  padding: 0.22rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px);
 }
 .hero-dot {
-  width: 0.45rem;
-  height: 0.45rem;
+  width: 0.46rem;
+  height: 0.46rem;
   border-radius: 999px;
   border: 0;
   padding: 0;
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.48);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.22s ease;
 }
 .hero-dot.active {
-  width: 1.45rem;
+  width: 1.55rem;
   background: #ffd100;
-}
-.hero-arrows {
-  display: flex;
-  gap: 0.35rem;
-}
-.arrow-btn {
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(15, 23, 42, 0.45);
-  color: #ffffff;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  backdrop-filter: blur(4px);
-}
-.arrow-btn:hover {
-  background: rgba(255, 85, 0, 0.85);
 }
 
 .promo-tiles {
@@ -430,23 +549,26 @@ onBeforeUnmount(stopAuto)
   .hero-stage {
     grid-template-columns: minmax(0, 1fr);
   }
-  .flash-hero {
-    min-height: 11.2rem;
+  .flash-hero,
+  .carousel-track,
+  .carousel-slide {
+    min-height: 12rem;
   }
 }
 @media (max-width: 640px) {
-  .flash-hero {
-    min-height: 10.2rem;
+  .flash-hero,
+  .carousel-track,
+  .carousel-slide {
+    min-height: 10.8rem;
     border-radius: 16px;
   }
   .hero-brand {
-    padding: 1rem 1.05rem 2.05rem;
-    max-width: 96%;
+    padding: 1rem 2.4rem 2.15rem 1.05rem;
   }
-  .hero-controls {
-    left: 1.05rem;
-    right: 0.85rem;
-    bottom: 0.65rem;
+  .side-arrow {
+    width: 1.7rem;
+    height: 1.7rem;
+    font-size: 1rem;
   }
   .promo-tiles {
     gap: 0.5rem;
