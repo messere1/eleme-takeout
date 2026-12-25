@@ -2,11 +2,11 @@
 import { writeWallet } from '@/api/wallet'
 // 订单列表：顶部四个分类页签直接切换（全部 / 待收货·使用 / 待评价 / 退款·取消）。
 // 说明：V1 订单接口只能按单一状态过滤，为了让「全部」不重复、顺序稳定，
-// 这里一次性拉全量订单，分类与分页都在前端完成（评价状态另查 V2 review-status）。
+// 这里一次性拉全量订单，分类与分页都在前端完成（已完成订单的评价状态通过单单评价接口查询）。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { cancelOrder, confirmOrder, getOrder, listOrders } from '@/api/order'
-import { listReviewStatus } from '@/api/v2/reviews'
+import { getOrderReview } from '@/api/v2/reviews'
 import OrderCard from '@/components/order/OrderCard.vue'
 import { useNow } from '@/composables/useNow'
 import {
@@ -129,17 +129,30 @@ watch(visibleOrders, (list) => {
 })
 
 async function loadReviewStatus(list) {
-  const ids = list.filter((o) => o.status === 'COMPLETED').map((o) => o.id)
-  if (!ids.length) {
+  const completed = list.filter((o) => o.status === 'COMPLETED')
+  if (!completed.length) {
     reviewMap.value = {}
     return
   }
-  try {
-    reviewMap.value = (await listReviewStatus(ids)) || {}
-  } catch {
-    // V2 未部署时不影响订单列表本身，最多看不到评价入口。
-    reviewMap.value = {}
-  }
+  const entries = await Promise.all(
+    completed.map(async (order) => {
+      const completedAt = order.completedAt || order.paidAt || order.createdAt
+      try {
+        const review = await getOrderReview(order.id)
+        return [
+          order.id,
+          {
+            reviewed: Boolean(review),
+            reviewId: review?.reviewId ?? review?.id ?? null,
+            completedAt,
+          },
+        ]
+      } catch {
+        return [order.id, { reviewed: false, reviewId: null, completedAt }]
+      }
+    }),
+  )
+  reviewMap.value = Object.fromEntries(entries)
 }
 
 async function load() {

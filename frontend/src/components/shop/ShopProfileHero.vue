@@ -64,7 +64,6 @@ defineProps({
 
         <div class="shop-coupon-strip">
           <span v-for="p in shopMeta.promos" :key="p" class="coupon-pill">{{ p }}</span>
-          <RouterLink to="/coupons" class="coupon-more">领券 ›</RouterLink>
         </div>
       </div>
     </header>
@@ -80,21 +79,24 @@ defineProps({
   display: block;
   width: 100%;
   aspect-ratio: 4 / 1;
-  max-height: 14.5rem;
+  max-height: 15.5rem;
   object-fit: cover;
   object-position: center;
-  border-radius: 16px;
+  border-radius: 20px;
   background: #fff4ec;
+  filter: brightness(0.92) contrast(1.04);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
 }
 .shop-head {
   display: flex;
   align-items: flex-start;
-  gap: 1rem;
-  padding: 1rem 1.1rem;
-  background: #ffffff;
-  border-radius: 16px;
-  border: 1px solid #f0f1f5;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  gap: 1.05rem;
+  padding: 1.15rem 1.25rem;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(8px);
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
 }
 .shop-head.overlap {
   margin: -2.2rem 0.85rem 0;
@@ -208,13 +210,6 @@ defineProps({
   border-radius: 6px;
   padding: 0.12rem 0.48rem;
 }
-.coupon-more {
-  margin-left: auto;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: #ff4500;
-  text-decoration: none;
-}
 @media (max-width: 640px) {
   .shop-cover { aspect-ratio: 16 / 6; max-height: 7.4rem; border-radius: 12px; }
   .shop-head { gap: 0.65rem; padding: 0.72rem 0.75rem; border-radius: 12px; }
@@ -231,6 +226,5 @@ defineProps({
   .shop-hours, .shop-addr-pill { font-size: 0.72rem; }
   .shop-coupon-strip { gap: 0.25rem; margin-top: 0.08rem; }
   .coupon-pill { font-size: 0.66rem; padding: 0.06rem 0.34rem; }
-  .coupon-more { font-size: 0.72rem; }
 }
 </style>

@@ -53,6 +53,9 @@ public interface CartMapper {
             """)
     int deleteByUserIdAndShopId(Long userId, Long shopId);
 
+    @Select("SELECT id FROM cart_items WHERE user_id = #{userId} ORDER BY id ASC FOR UPDATE")
+    List<Long> lockByUserId(Long userId);
+
     @Select("""
             SELECT ci.id AS cart_item_id, p.shop_id, p.id AS product_id,
                    p.name AS product_name, p.price, ci.quantity, p.stock, p.status

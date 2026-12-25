@@ -1,5 +1,6 @@
 <script setup>
 import MallSettlement from '@/components/points/MallSettlement.vue'
+import MerchantRedemptionList from '@/components/points/MerchantRedemptionList.vue'
 const pointsEditors = new Map()
 import ProductPoints from '@/components/points/ProductPoints.vue'
 import { onMounted, reactive, ref } from 'vue'
@@ -204,6 +205,7 @@ onMounted(load)
   <section class="console">
     <h2>商品管理</h2>
     <MallSettlement />
+    <MerchantRedemptionList />
     <p v-if="loadingShop">店铺加载中…</p>
     <p v-else-if="missingShop" class="console-missing">
       还没有店铺？<RouterLink to="/register">去注册开店</RouterLink>，或
@@ -447,11 +449,12 @@ onMounted(load)
 .primary-btn {
   border: none;
   background: var(--brand-gradient);
-  color: #2b1d00;
+  color: #ffffff;
   font-weight: 600;
   border-radius: 999px;
-  padding: 0.45rem 1.1rem;
+  padding: 0.46rem 1.15rem;
   cursor: pointer;
+  box-shadow: 0 4px 10px rgba(255, 85, 0, 0.2);
 }
 .primary-btn.small {
   padding: 0.3rem 0.9rem;

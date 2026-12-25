@@ -51,11 +51,14 @@ defineProps({
       </div>
 
       <p v-if="shop.notice" class="shop-notice">{{ shop.notice }}</p>
-      <p v-if="shop.shopAddress" class="shop-address">{{ shop.shopAddress }}</p>
+      <p v-if="shop.shopAddress" class="shop-address">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span>{{ shop.shopAddress }}</span>
+      </p>
 
       <div class="shop-promos">
         <span v-for="promo in shop.meta.promos" :key="promo" class="promo-tag">{{ promo }}</span>
-        <span class="enter">进店 ›</span>
+        <span class="enter">进店点餐 ›</span>
       </div>
     </div>
   </RouterLink>
@@ -86,9 +89,11 @@ defineProps({
 }
 .shop-thumb-wrap {
   position: relative;
-  width: 6.4rem;
-  height: 6.4rem;
+  width: 6.6rem;
+  height: 6.6rem;
   flex-shrink: 0;
+  border-radius: 14px;
+  overflow: hidden;
 }
 .shop-thumb {
   width: 100%;
@@ -98,7 +103,11 @@ defineProps({
   object-fit: cover;
   font-size: 2.3rem;
   background: #f5ede6;
-  border-radius: 12px;
+  border-radius: 14px;
+  transition: transform 0.32s ease;
+}
+.shop-card:hover .shop-thumb {
+  transform: scale(1.06);
 }
 .thumb-badge {
   position: absolute;
@@ -151,7 +160,10 @@ defineProps({
   font-size: 0.78rem;
 }
 .metric-rating {
-  color: #ff5500;
+  color: #e64500;
+  background: #fff3eb;
+  padding: 0.06rem 0.4rem;
+  border-radius: 6px;
   font-weight: 800;
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
@@ -191,11 +203,28 @@ defineProps({
   padding: 0.08rem 0.38rem;
   border-radius: 4px;
 }
-.shop-notice,
-.shop-address {
+.shop-notice {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-address {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  min-width: 0;
+}
+.shop-address svg {
+  flex: 0 0 auto;
+  color: #9ca3af;
+}
+.shop-address span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -204,8 +233,10 @@ defineProps({
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.32rem;
-  margin-top: 0.12rem;
+  gap: 0.34rem;
+  margin-top: 0.2rem;
+  padding-top: 0.38rem;
+  border-top: 1px dashed #f0f2f5;
 }
 .promo-tag {
   font-size: 0.68rem;
@@ -214,14 +245,22 @@ defineProps({
   background: #fff3ed;
   border: 1px solid #ffd0b8;
   border-radius: 5px;
-  padding: 0.06rem 0.38rem;
+  padding: 0.08rem 0.4rem;
   white-space: nowrap;
 }
 .enter {
   margin-left: auto;
   color: #ff5500;
-  font-size: 0.78rem;
+  background: #fff5ee;
+  padding: 0.14rem 0.56rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
   font-weight: 700;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.shop-card:hover .enter {
+  background: #ff5500;
+  color: #ffffff;
 }
 @media (max-width: 640px) {
   .shop-card {

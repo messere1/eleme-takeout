@@ -31,9 +31,9 @@ public class WalletService {
     @Transactional
     public void open(String role,long owner) {
         store.db.update("""
-                INSERT INTO wallets(id,owner_type,owner_id) SELECT ?,?,?
-                WHERE NOT EXISTS (SELECT 1 FROM wallets WHERE owner_type=? AND owner_id=?)
-                """,id(),role,owner,role,owner);
+                INSERT INTO wallets(id,owner_type,owner_id) VALUES(?,?,?)
+                ON CONFLICT DO NOTHING
+                """,id(),role,owner);
     }
 
     @Transactional
@@ -122,14 +122,16 @@ public class WalletService {
         var w=store.lock(mine(actor));
         w.requireActive();
         var rule=rule();
-        long multiples = value / number(rule, "threshold_cents");
-        long award;
-        try {
-            award = Math.multiplyExact(multiples, number(rule, "bonus_cents"));
-            Math.addExact(value, award);
-            Math.addExact(w.bonus(), award);
-        } catch (ArithmeticException overflow) {
-            throw invalid("充值赠金超出金额范围");
+        long award = 0;
+        if (!w.merchant()) {
+            long multiples = value / number(rule, "threshold_cents");
+            try {
+                award = Math.multiplyExact(multiples, number(rule, "bonus_cents"));
+                Math.addExact(value, award);
+                Math.addExact(w.bonus(), award);
+            } catch (ArithmeticException overflow) {
+                throw invalid("充值赠金超出金额范围");
+            }
         }
         String business=id();
         w.credit(value,award);
@@ -165,8 +167,15 @@ public class WalletService {
         var rule=rule();
         long fee=rate(value,number(rule,"fee_bps"));
         String group=store.pool.current(w.id);
-        var pool=group==null?null:store.pool.rule(w.id,group);
-        long removed=pool!=null && pool.clear(value)?pool.remaining():0;
+        List<String> toClear=new ArrayList<>();
+        long removed=0;
+        for (String activeGroup:store.pool.activeGroups(w.id)) {
+            var pool=store.pool.rule(w.id,activeGroup);
+            if (pool.clear(value)) {
+                toClear.add(activeGroup);
+                removed+=pool.remaining();
+            }
+        }
         long net=value-fee;
         if (net<=0) throw BusinessException.conflict("提现净额必须为正");
         w.debit(value,removed);
@@ -179,7 +188,7 @@ public class WalletService {
                 INSERT INTO wallet_withdrawals(id,wallet_id,amount,fee,deducted,net,rule_version,status,created_at,bonus_group)
                 VALUES(?,?,?,?,?,?,?,'PENDING',?,?)
                 """,request,w.id,value,fee,removed,net,rule.get("version"),timestamp(store.clock.instant()),group);
-        if (removed>0) store.pool.clear(w.id,group,request);
+        for (String clearedGroup:toClear) store.pool.clear(w.id,clearedGroup,request);
         return withdrawal(actor,request);
     }
 

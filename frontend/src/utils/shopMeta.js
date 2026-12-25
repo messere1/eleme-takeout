@@ -13,6 +13,20 @@ const SHOP_PROFILES = {
   2010: { rating: 4.7, monthlySales: 2130, deliveryMins: 29, distanceKm: 1.2, minOrder: 22, deliveryFee: 1.5, perCapita: 35, badge: '人气炸鸡', promos: ['满40减8', '满70减16'], deliveryTag: '平台专送' },
   2011: { rating: 4.8, monthlySales: 2740, deliveryMins: 25, distanceKm: 0.8, minOrder: 16, deliveryFee: 1, perCapita: 25, badge: '现炒热卖', promos: ['满28减5', '赠米饭'], deliveryTag: '准时达' },
   2012: { rating: 4.7, monthlySales: 1290, deliveryMins: 31, distanceKm: 1.5, minOrder: 25, deliveryFee: 2, perCapita: 44, badge: '手工现烤', promos: ['满50减10', '满88减20'], deliveryTag: '平台专送' },
+  2013: { rating: 4.9, monthlySales: 2860, deliveryMins: 24, distanceKm: 0.6, minOrder: 20, deliveryFee: 1, perCapita: 32, badge: '港式明炉', promos: ['满38减7', '支持积分兑'], deliveryTag: '准时达' },
+  2014: { rating: 4.9, monthlySales: 3420, deliveryMins: 19, distanceKm: 0.5, minOrder: 15, deliveryFee: 0, perCapita: 21, badge: '手工现扯', promos: ['满25减5', '免配送费'], deliveryTag: '准时达' },
+  2015: { rating: 4.8, monthlySales: 2390, deliveryMins: 27, distanceKm: 0.7, minOrder: 22, deliveryFee: 1.5, perCapita: 30, badge: '牛油现煮', promos: ['满32减6', '赠红糖冰粉'], deliveryTag: '平台专送' },
+  2016: { rating: 4.9, monthlySales: 3910, deliveryMins: 16, distanceKm: 0.3, minOrder: 15, deliveryFee: 0, perCapita: 24, badge: '精品手冲', promos: ['免配送费', '满30减5'], deliveryTag: '极速达' },
+  2017: { rating: 4.9, monthlySales: 1980, deliveryMins: 28, distanceKm: 0.9, minOrder: 25, deliveryFee: 1.5, perCapita: 35, badge: '现切鲜牛', promos: ['满30减5', '满60减12'], deliveryTag: '准时达' },
+  2018: { rating: 4.8, monthlySales: 2640, deliveryMins: 33, distanceKm: 0.8, minOrder: 38, deliveryFee: 2, perCapita: 62, badge: '夜宵榜首', promos: ['满88减18', '满150减35'], deliveryTag: '夜宵专送' },
+  2019: { rating: 4.9, monthlySales: 3820, deliveryMins: 14, distanceKm: 0.1, minOrder: 12, deliveryFee: 0, perCapita: 20, badge: '北洋园人气', promos: ['满20减4', '免配送费'], deliveryTag: '极速达' },
+  2020: { rating: 4.9, monthlySales: 3290, deliveryMins: 16, distanceKm: 0.2, minOrder: 14, deliveryFee: 0, perCapita: 17, badge: '鲜果手作', promos: ['第二杯半价', '免配送费'], deliveryTag: '极速达' },
+  2021: { rating: 4.8, monthlySales: 2950, deliveryMins: 18, distanceKm: 0.2, minOrder: 18, deliveryFee: 1, perCapita: 26, badge: '骨汤热卖', promos: ['满25减5', '满40减9'], deliveryTag: '准时达' },
+  2022: { rating: 4.9, monthlySales: 3410, deliveryMins: 17, distanceKm: 0.3, minOrder: 15, deliveryFee: 0, perCapita: 22, badge: '西门必吃', promos: ['满22减4', '赠煎蛋'], deliveryTag: '极速达' },
+  2023: { rating: 4.8, monthlySales: 1860, deliveryMins: 22, distanceKm: 0.3, minOrder: 22, deliveryFee: 1.5, perCapita: 36, badge: '高分日料', promos: ['满35减7', '支持积分兑'], deliveryTag: '准时达' },
+  2024: { rating: 4.9, monthlySales: 2740, deliveryMins: 16, distanceKm: 0.2, minOrder: 12, deliveryFee: 0, perCapita: 19, badge: '津南老味', promos: ['满20减3', '免配送费'], deliveryTag: '准时达' },
+  2025: { rating: 4.9, monthlySales: 2580, deliveryMins: 15, distanceKm: 0.2, minOrder: 16, deliveryFee: 0, perCapita: 28, badge: '郑图严选', promos: ['免配送费', '满30减6'], deliveryTag: '极速达' },
+  2026: { rating: 4.8, monthlySales: 3120, deliveryMins: 21, distanceKm: 0.3, minOrder: 20, deliveryFee: 1.5, perCapita: 34, badge: '海教园夜宵', promos: ['满40减8', '满75减16'], deliveryTag: '夜宵专送' },
 }
 
 const FALLBACK_PROMOS = [

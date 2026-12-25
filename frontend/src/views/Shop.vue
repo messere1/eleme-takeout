@@ -157,7 +157,6 @@ onMounted(async () => {
     <div class="shop-topbar">
       <button class="back-home" data-testid="shop-back" @click="goBack">← 返回店铺列表</button>
       <div v-if="shop" class="topbar-actions">
-        <RouterLink to="/coupons" class="topbar-link">红包卡券</RouterLink>
         <RouterLink :to="`/shops/${shopId}/reviews`" class="topbar-link">查看评价</RouterLink>
       </div>
     </div>

@@ -32,7 +32,8 @@ class WalletCredit {
     void accrue(VirtualWallet w) {
         LocalDate today=LocalDate.ofInstant(store.clock.instant(),ZoneOffset.UTC);
         for (var d:debts(w)) {
-            LocalDate last=((java.sql.Date)d.get("charged_through")).toLocalDate();
+            Object rawDate=d.get("charged_through");
+            LocalDate last=rawDate instanceof LocalDate ld?ld:((java.sql.Date)rawDate).toLocalDate();
             long days=today.toEpochDay()-last.toEpochDay();
             if (days<=0 || number(d,"outstanding")==0) continue;
             long fee=Math.multiplyExact(rate(number(d,"outstanding"),number(d,"rate_bps")),days);
@@ -96,9 +97,11 @@ class WalletCredit {
         long offset=Math.min(credit,remaining);
         w.repay(offset);
         store.db.update("""
-                UPDATE wallet_debts SET outstanding=outstanding-?
+                UPDATE wallet_debts
+                SET outstanding=outstanding-?,
+                    original_principal=CASE WHEN original_principal>? THEN original_principal-? ELSE 0 END
                 WHERE order_id=?
-                """,offset,order);
+                """,offset,offset,offset,order);
         return credit-offset;
     }
 

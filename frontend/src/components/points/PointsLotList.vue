@@ -1,5 +1,4 @@
 <script setup>
-// 积分批次列表：按到期时间展示，已过期批次置灰划线。
 import { lotExpired } from '@/domain/points'
 import { formatDateTime, formatInteger } from '@/utils/format'
 
@@ -7,18 +6,46 @@ defineProps({
   lots: { type: Array, default: () => [] },
   error: { type: String, default: '' },
 })
+
+function remainPct(lot) {
+  const granted = Number(lot.grantedPoints) || 0
+  if (granted <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round((Number(lot.remainingPoints) / granted) * 100)))
+}
+
+function expiringSoon(lot) {
+  if (lotExpired(lot) || !lot.expiresAt) return false
+  const ms = Date.parse(lot.expiresAt) - Date.now()
+  return ms > 0 && ms <= 30 * 24 * 3600 * 1000
+}
 </script>
 
 <template>
   <section class="card">
     <h3>积分批次</h3>
-    <p class="hint">按到期时间升序；已用或已过期的批次不计入可用积分。</p>
+    <p class="hint">按到期时间升序优先扣减；已用或已过期的批次不计入可用积分。</p>
     <p v-if="error" class="error-box" data-testid="lots-error">{{ error }}</p>
     <p v-else-if="!lots.length" class="muted" data-testid="lots-empty">暂无积分批次</p>
     <ul v-else class="lot-list">
-      <li v-for="lot in lots" :key="lot.id" :data-testid="`lot-${lot.id}`" class="lot-row" :class="{ expired: lotExpired(lot) }">
-        <span class="lot-remaining">{{ formatInteger(lot.remainingPoints) }}<small> / {{ formatInteger(lot.grantedPoints) }}</small></span>
-        <span class="lot-expiry">{{ lotExpired(lot) ? '已过期' : `到期 ${formatDateTime(lot.expiresAt, '—')}` }}</span>
+      <li
+        v-for="lot in lots"
+        :key="lot.id"
+        :data-testid="`lot-${lot.id}`"
+        class="lot-row"
+        :class="{ expired: lotExpired(lot) }"
+      >
+        <div class="lot-top">
+          <span class="lot-remaining num">
+            {{ formatInteger(lot.remainingPoints) }}<small> / {{ formatInteger(lot.grantedPoints) }} 积分</small>
+          </span>
+          <span class="lot-badge" :class="{ expired: lotExpired(lot), soon: expiringSoon(lot) }">
+            {{ lotExpired(lot) ? '已过期' : expiringSoon(lot) ? '即将到期' : '有效' }}
+          </span>
+        </div>
+        <div class="lot-bar" aria-hidden="true">
+          <div class="lot-bar-fill" :style="{ width: remainPct(lot) + '%' }"></div>
+        </div>
+        <span class="lot-expiry">{{ lotExpired(lot) ? '已过期失效' : `有效期至 ${formatDateTime(lot.expiresAt, '—')}` }}</span>
       </li>
     </ul>
   </section>
@@ -27,20 +54,22 @@ defineProps({
 <style scoped>
 .card {
   background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1rem 1.2rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 .card h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.02rem;
+  font-weight: 600;
 }
 .hint {
   margin: 0;
-  color: #a07a55;
+  color: #9e6b3b;
   font-size: 0.8rem;
 }
 .lot-list {
@@ -52,31 +81,72 @@ defineProps({
 }
 .lot-row {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px dashed #f0f0f0;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px dashed var(--border-line);
 }
 .lot-row:last-child {
   border-bottom: none;
 }
-.lot-remaining small {
-  color: #aaa;
-  font-weight: 400;
+.lot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
-.lot-expiry {
-  color: #888;
+.lot-remaining {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.lot-remaining small {
+  color: var(--text-muted);
+  font-weight: 400;
   font-size: 0.82rem;
 }
+.lot-badge {
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: #edf9f0;
+  color: #1f7a3e;
+}
+.lot-badge.soon {
+  background: #fff5ed;
+  color: #d94600;
+}
+.lot-badge.expired {
+  background: #f2f4f7;
+  color: #8b93a0;
+}
+.lot-bar {
+  height: 0.36rem;
+  border-radius: 999px;
+  background: #f1f3f7;
+  overflow: hidden;
+}
+.lot-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-gradient);
+}
+.lot-row.expired .lot-bar-fill {
+  background: #cbd2dc;
+}
+.lot-expiry {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
 .lot-row.expired .lot-remaining {
-  color: #bbb;
+  color: #b4bcc8;
   text-decoration: line-through;
 }
 .muted {
-  color: #aaa;
+  color: var(--text-muted);
   text-align: center;
+  padding: 1.2rem 0;
   margin: 0;
 }
 .error-box {

@@ -1,11 +1,10 @@
 <script setup>
-import { chatEnabled } from '@/domain/chat'
 import { writeWallet } from '@/api/wallet'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
+import { getShop } from '@/api/shop'
 import { getOrderReview } from '@/api/v2/reviews'
-import { openConversation } from '@/api/v2/chat'
 import RefundForm from '@/components/order/RefundForm.vue'
 import { canPayOrder } from '@/domain/order'
 import { parseEvidenceUrls, validateRefundInput } from '@/domain/refund'
@@ -18,6 +17,14 @@ const router = useRouter()
 const orderId = Number(route.params.id)
 
 const detail = ref(null)
+// 订单详情接口只带 shopId 和店铺图片，不带店名；店名/地址从公开店铺接口补齐。
+const shop = ref(null)
+const shopName = computed(
+  () => shop.value?.shopName || detail.value?.shopName || `店铺 #${detail.value?.shopId ?? ''}`,
+)
+const shopThumb = computed(
+  () => detail.value?.shopImage || shop.value?.imageUrl || shop.value?.coverImageUrl || '',
+)
 const redeemedPoints = computed(() => (detail.value?.items ?? []).reduce(
   (sum, item) => sum + Math.round(Number(item.subtotal) * 100), 0,
 ))
@@ -29,8 +36,6 @@ const refundEvidence = ref('')
 const refundMessage = ref('')
 const refundSubmitting = ref(false)
 const review = ref(null)
-const contactError = ref('')
-const contacting = ref('')
 
 const refundEvidenceUrls = computed(() => parseEvidenceUrls(refundEvidence.value))
 const refundBlockedReason = computed(() => validateRefundInput({
@@ -48,34 +53,19 @@ const showRefundHint = computed(
 // 支付只对未支付订单开放（领域规则统一在 domain/order）。
 const canPay = computed(() => canPayOrder(detail.value))
 
-async function contact(peerRole) {
-  if (!detail.value || contacting.value) return
-  contacting.value = peerRole
-  contactError.value = ''
-  try {
-    // 同一商家/骑手共用一个会话：这里只传「对端身份 + 当前订单」，
-    // 后端（mock）按 peer 去重，不会为每个订单新建对话。
-    const conv = await openConversation({
-      orderId: detail.value.id,
-      peerRole,
-      orderNo: detail.value.orderNo,
-      shopId: detail.value.shopId,
-      riderId: detail.value.riderId,
-      peerName: peerRole === 'RIDER' ? '骑手' : undefined,
-    })
-    router.push(`/messages/${conv.id}`)
-  } catch (error) {
-    contactError.value = errorMessage(error, '无法联系对方，请稍后重试')
-  } finally {
-    contacting.value = ''
-  }
-}
-
 onMounted(async () => {
   try {
     detail.value = await getOrder(orderId)
   } catch {
     loadError.value = '未连接后端，无法加载订单详情（仅静态预览）'
+  }
+  // 店铺信息为公开接口，失败时静默降级为「店铺 #id」占位，不影响订单主流程。
+  if (detail.value?.shopId) {
+    try {
+      shop.value = await getShop(detail.value.shopId)
+    } catch {
+      shop.value = null
+    }
   }
   // 评价属于 V2 扩展能力，后端未部署时静默降级，不影响订单详情主流程。
   try {
@@ -120,10 +110,46 @@ async function submitRefund() {
 
     <template v-if="detail">
       <header class="detail-head">
-        <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
-        <p v-if="detail.orderType === 'POINTS_REDEMPTION'">积分兑换 · 已用 {{ redeemedPoints }} 积分。合计含配送费 ¥{{ formatMoney(deliveryFee) }}。退款按比例退回有效积分和配送费本金。</p>
-        <span data-testid="order-status" class="order-status">{{ detail.status }}</span>
+        <div>
+          <h2 data-testid="order-no">{{ detail.orderNo }}</h2>
+          <p class="order-time">{{ formatDateTime(detail.createdAt) }}</p>
+        </div>
+        <span data-testid="order-status" class="order-status" :class="`st-${(detail.status || '').toLowerCase()}`">{{ detail.status }}</span>
       </header>
+
+      <ol v-if="detail.status !== 'CANCELLED'" class="order-stepper" aria-label="订单进度">
+        <li
+          v-for="(step, idx) in [
+            { key: 'CREATED', label: '已下单' },
+            { key: 'PAID', label: '已支付' },
+            { key: 'ACCEPTED', label: '商家接单' },
+            { key: 'DELIVERING', label: '骑手配送' },
+            { key: 'DELIVERED', label: '已送达' },
+            { key: 'COMPLETED', label: '已完成' },
+          ]"
+          :key="step.key"
+          class="step-node"
+          :class="{
+            done: idx <= (
+              detail.status === 'COMPLETED' ? 5 :
+              detail.status === 'DELIVERED' ? 4 :
+              detail.status === 'DELIVERING' ? 3 :
+              detail.status === 'ACCEPTED' ? 2 :
+              detail.paymentStatus === 'PAID' ? 1 : 0
+            ),
+          }"
+        >
+          <span class="step-dot"></span>
+          <span class="step-label">{{ step.label }}</span>
+        </li>
+      </ol>
+      <p v-else class="cancelled-banner">该订单已取消，如需重新下单可返回店铺选购。</p>
+
+      <div v-if="detail.orderType === 'POINTS_REDEMPTION'" class="redemption-banner">
+        <strong>积分兑换订单</strong>
+        <span>已用 {{ redeemedPoints }} 积分 · 合计含配送费 ¥{{ formatMoney(deliveryFee) }} · 退款按比例退回有效积分与配送费本金</span>
+      </div>
+
       <RouterLink
         v-if="canPay"
         :to="`/orders/${detail.id}/pay`"
@@ -134,23 +160,8 @@ async function submitRefund() {
         data-testid="order-paid-tip"
         class="pay-done-tip"
       >已支付，等待商家接单</p>
-      <p class="order-time">{{ formatDateTime(detail.createdAt) }}</p>
 
-      <div v-if="chatEnabled || detail.status === 'COMPLETED' || review" class="order-actions">
-        <button
-          class="act"
-          v-if="chatEnabled"
-          :disabled="contacting === 'MERCHANT'"
-          data-testid="order-contact-merchant"
-          @click="contact('MERCHANT')"
-        >{{ contacting === 'MERCHANT' ? '打开中…' : '联系商家' }}</button>
-        <button
-          class="act"
-          v-if="chatEnabled"
-          :disabled="contacting === 'RIDER'"
-          data-testid="order-contact-rider"
-          @click="contact('RIDER')"
-        >{{ contacting === 'RIDER' ? '打开中…' : '联系骑手' }}</button>
+      <div v-if="detail.status === 'COMPLETED' || review" class="order-actions">
         <RouterLink
           v-if="detail.status === 'COMPLETED' && !review"
           :to="`/orders/${detail.id}/review`"
@@ -164,11 +175,17 @@ async function submitRefund() {
           data-testid="order-review-view"
         >已评价 {{ review.score }} 星 · 查看</RouterLink>
       </div>
-      <p v-if="contactError" class="contact-error" data-testid="order-contact-error">{{ contactError }}</p>
 
       <div class="shop-banner">
-        <img v-if="detail.shopImage" :src="detail.shopImage" class="shop-thumb" alt="商家图" />
-        <div v-else class="shop-thumb">🏪</div>
+        <img v-if="shopThumb" :src="shopThumb" class="shop-thumb" alt="商家图" />
+        <div v-else class="shop-thumb shop-thumb-fallback" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ff5500" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>
+        </div>
+        <div class="shop-banner-info">
+          <strong data-testid="order-shop-name">{{ shopName }}</strong>
+          <span v-if="shop?.shopAddress" class="shop-address">{{ shop.shopAddress }}</span>
+          <RouterLink v-if="detail.shopId" :to="`/shops/${detail.shopId}`" class="shop-visit-link">进店逛逛 ›</RouterLink>
+        </div>
       </div>
 
       <div v-if="detail.shopPhone || detail.userPhoneMasked || detail.userAddress" class="contact-panel">
@@ -200,7 +217,9 @@ async function submitRefund() {
         合计
         <strong data-testid="order-total" class="order-total">¥{{ formatMoney(detail.totalAmount) }}</strong>
       </footer>
-      <p v-if="detail.paymentStatus === 'PAID' && detail.settlementMode === 'WALLET'">确认收货后 48 小时内可申请退款，已提交的申请可在截止后继续审核。</p>
+      <p v-if="detail.paymentStatus === 'PAID' && detail.settlementMode === 'WALLET'" class="refund-policy-tip">
+        确认收货后 48 小时内可申请退款，已提交的申请可在截止后继续审核。
+      </p>
       <RefundForm
         v-if="detail.paymentStatus === 'PAID'"
         v-model:amount="refundAmount"
@@ -218,6 +237,106 @@ async function submitRefund() {
 </template>
 
 <style scoped>
+.order-stepper {
+  list-style: none;
+  margin: 0.25rem 0 0.4rem;
+  padding: 0.85rem 0.75rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-line);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.step-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  position: relative;
+  text-align: center;
+}
+.step-dot {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: #d5dce6;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #d5dce6;
+}
+.step-node.done .step-dot {
+  background: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(255, 85, 0, 0.16);
+}
+.step-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.step-node.done .step-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.cancelled-banner {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: #f5f6f8;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+.redemption-banner {
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  background: #fff8f2;
+  border: 1px solid #ffe0c7;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  color: #8c3d0c;
+}
+.shop-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.shop-banner-info strong {
+  font-size: 0.96rem;
+  color: var(--text-primary);
+}
+.shop-address {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.act.map-act {
+  border-color: #cfe3ff;
+  background: #f3f9ff;
+  color: #1a6fd6;
+}
+.shop-visit-link {
+  font-size: 0.8rem;
+  color: var(--brand-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+.refund-policy-tip {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: #fff9f4;
+  border: 1px solid #ffe3ce;
+  color: #9e4710;
+  font-size: 0.82rem;
+}
+.order-status.st-completed {
+  background: #edf9f0;
+  color: #1f7a3e;
+}
+.order-status.st-cancelled {
+  background: #f2f4f7;
+  color: #6b7280;
+}
 .order-detail {
   max-width: 42rem;
   margin: 0 auto;
@@ -262,11 +381,6 @@ async function submitRefund() {
 .act:disabled {
   opacity: 0.6;
   cursor: progress;
-}
-.contact-error {
-  margin: 0;
-  color: #c0392b;
-  font-size: 0.8rem;
 }
 .back-btn:hover {
   color: #ff6a00;

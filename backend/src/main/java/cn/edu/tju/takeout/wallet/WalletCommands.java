@@ -26,9 +26,28 @@ public class WalletCommands {
         this.tx=tx;
     }
 
+    private Object canonicalize(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        if (node.isObject()) {
+            Map<String, Object> sorted = new TreeMap<>();
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var entry = fields.next();
+                sorted.put(entry.getKey(), canonicalize(entry.getValue()));
+            }
+            return sorted;
+        }
+        if (node.isArray()) {
+            List<Object> items = new ArrayList<>(node.size());
+            for (var item : node) items.add(canonicalize(item));
+            return items;
+        }
+        return json.convertValue(node, Object.class);
+    }
+
     private String fingerprint(JsonNode body) {
         try {
-            var sorted = json.convertValue(body,TreeMap.class);
+            var sorted = canonicalize(body);
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(sorted)));
         } catch (Exception e) {
             throw invalid("请求体");
@@ -66,8 +85,10 @@ public class WalletCommands {
 
     private JsonNode replay(Map<String,Object> row,String hash) {
         if (!hash.equals(row.get("fingerprint"))) throw conflict("IDEMPOTENCY_CONFLICT","请求参数与首次提交不一致");
+        String resultJson = (String) row.get("result_json");
+        if (resultJson == null) throw conflict("REQUEST_IN_PROGRESS","请求处理中");
         try {
-            return json.readTree((String)row.get("result_json"));
+            return json.readTree(resultJson);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException(e);
         }

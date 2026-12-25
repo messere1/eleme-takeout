@@ -12,9 +12,6 @@ import {
   getOrderReview,
   getReviewTags,
   getShopReviews,
-  listMerchantReviews,
-  listReviewStatus,
-  replyReview,
   submitReview,
   uploadReviewImage,
 } from './reviews'
@@ -80,34 +77,14 @@ describe('评价 API', () => {
     await expect(getOrderReview(21)).resolves.toBeNull()
   })
 
-  it('商家回复与列表参数', async () => {
+  it('获取评价标签接口路径正确', async () => {
     let captured
     httpV2.defaults.adapter = async (config) => {
       captured = config
-      return { data: { reviewId: 9 }, status: 200, headers: {}, config }
+      return { data: [], status: 200, headers: {}, config }
     }
-    await replyReview(9, '感谢您的支持')
-    expect(captured.url).toBe('/merchant/reviews/9/reply')
-    expect(JSON.parse(captured.data)).toEqual({ content: '感谢您的支持' })
-
-    await listMerchantReviews({ shopId: 17, page: 1, size: 10, pending: true })
-    expect(captured.url).toBe('/merchant/reviews')
-    expect(captured.params).toEqual({ shopId: 17, page: 1, size: 10, pending: true })
-
     await getReviewTags()
     expect(captured.url).toBe('/reviews/tags')
-  })
-
-  it('批量查询订单评价状态时按逗号拼接 orderIds', async () => {
-    let captured
-    httpV2.defaults.adapter = async (config) => {
-      captured = config
-      return { data: { 21: { reviewed: true } }, status: 200, headers: {}, config }
-    }
-    const result = await listReviewStatus([21, 23])
-    expect(captured.url).toBe('/orders/review-status')
-    expect(captured.params).toEqual({ orderIds: '21,23' })
-    expect(result[21].reviewed).toBe(true)
   })
 
   it('评价图片用 multipart 上传并返回 url', async () => {

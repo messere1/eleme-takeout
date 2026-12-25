@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -24,6 +26,7 @@ class MonitorHttpServer {
     private final Clock clock;
     private final int port;
     private HttpServer server;
+    private ExecutorService executor;
     private WalletMonitor wallets;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -42,6 +45,8 @@ class MonitorHttpServer {
     void start() {
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 16);
+            executor = Executors.newFixedThreadPool(4);
+            server.setExecutor(executor);
             server.createContext("/apistat", this::handle);
             server.start();
         } catch (IOException ex) {
@@ -50,12 +55,13 @@ class MonitorHttpServer {
     }
 
     int port() {
-        return server.getAddress().getPort();
+        return server == null ? -1 : server.getAddress().getPort();
     }
 
     @PreDestroy
     void stop() {
         if (server != null) server.stop(0);
+        if (executor != null) executor.shutdownNow();
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -103,12 +109,21 @@ class MonitorHttpServer {
         for (ApiMetrics.Route key : metrics.routes()) {
             var series = metrics.range(key, end - 60, end);
             if (series.isEmpty()) continue;
-            long peak = series.values().stream().mapToLong(ApiMetrics.Counts::total).max().orElse(1);
+            ApiMetrics.Counts[] snapshot = new ApiMetrics.Counts[60];
+            long peak = 1;
+            boolean hasData = false;
+            for (int i = 0; i < 60; i++) {
+                ApiMetrics.Counts count = series.getOrDefault(end - 60 + i, ApiMetrics.Counts.ZERO);
+                snapshot[i] = count;
+                if (count.total() > 0) hasData = true;
+                if (count.total() > peak) peak = count.total();
+            }
+            if (!hasData) continue;
             ApiMetrics.Counts sum = ApiMetrics.Counts.ZERO;
             html.append("<tr><td>").append(HtmlUtils.htmlEscape(key.method() + " " + key.route()))
                     .append("</td><td><svg width='240' height='44'><polyline fill='none' stroke='teal' points='");
             for (int i = 0; i < 60; i++) {
-                var count = series.getOrDefault(end - 60 + i, ApiMetrics.Counts.ZERO);
+                var count = snapshot[i];
                 sum = sum.plus(count);
                 html.append(i * 4).append(',').append(42 - 40 * count.total() / peak).append(' ');
             }

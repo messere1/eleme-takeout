@@ -1,4 +1,3 @@
-import { chatEnabled } from '@/domain/chat'
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '@/views/Home.vue'
 import Login from '@/views/Login.vue'
@@ -9,7 +8,6 @@ import Orders from '@/views/Orders.vue'
 import OrderDetail from '@/views/OrderDetail.vue'
 import Profile from '@/views/Profile.vue'
 import ProfileHome from '@/views/ProfileHome.vue'
-import Coupons from '@/views/Coupons.vue'
 import MerchantConsole from '@/views/MerchantConsole.vue'
 import MerchantProducts from '@/views/MerchantProducts.vue'
 import MerchantOrders from '@/views/MerchantOrders.vue'
@@ -28,9 +26,6 @@ import AdminRefunds from '@/views/AdminRefunds.vue'
 import AdminMonitor from '@/views/AdminMonitor.vue'
 import OrderReview from '@/views/OrderReview.vue'
 import ShopReviews from '@/views/ShopReviews.vue'
-import MerchantReviews from '@/views/MerchantReviews.vue'
-import Messages from '@/views/Messages.vue'
-import ChatRoom from '@/views/ChatRoom.vue'
 import { resolveNavigation } from './guard'
 
 const mockWallet = import.meta.env.DEV && import.meta.env.VITE_USE_V2_MOCK === 'true'
@@ -46,17 +41,15 @@ const routes = [
   { path: '/orders', name: 'orders', component: Orders },
   { path: '/orders/:id', name: 'order-detail', component: OrderDetail },
   { path: '/orders/:id/review', name: 'order-review', component: OrderReview },
-  { path: '/messages', name: 'messages', ...(chatEnabled ? { component: Messages } : { redirect: '/orders' }) },
-  { path: '/messages/:id', name: 'chat', ...(chatEnabled ? { component: ChatRoom } : { redirect: '/orders' }) },
+  { path: '/messages', name: 'messages', redirect: '/orders' },
+  { path: '/messages/:id', name: 'chat', redirect: '/orders' },
   { path: '/profile', name: 'profile', component: ProfileHome },
   { path: '/profile/edit', name: 'profile-edit', component: Profile },
-  { path: '/coupons', name: 'coupons', component: Coupons },
   { path: '/merchant', name: 'merchant-console', component: MerchantConsole },
   { path: '/merchant/products', name: 'merchant-products', component: MerchantProducts },
   { path: '/merchant/orders', name: 'merchant-orders', component: MerchantOrders },
-  { path: '/merchant/reviews', name: 'merchant-reviews', component: MerchantReviews },
-  { path: '/merchant/messages', name: 'merchant-messages', ...(chatEnabled ? { component: Messages } : { redirect: '/merchant' }) },
-  { path: '/merchant/messages/:id', name: 'merchant-chat', ...(chatEnabled ? { component: ChatRoom } : { redirect: '/merchant' }) },
+  { path: '/merchant/messages', name: 'merchant-messages', redirect: '/merchant' },
+  { path: '/merchant/messages/:id', name: 'merchant-chat', redirect: '/merchant' },
   { path: '/merchant/refunds', name: 'merchant-refunds', component: MerchantRefunds },
   { path: '/merchant/wallet', name: 'merchant-wallet', component: Wallet },
   { path: '/merchant/profile', name: 'merchant-profile', component: MerchantProfile },
@@ -74,8 +67,8 @@ const routes = [
   { path: '/admin/refunds', name: 'admin-refunds', component: AdminRefunds },
   { path: '/admin/monitor', name: 'admin-monitor', component: AdminMonitor },
   { path: '/rider', name: 'rider', component: Rider },
-  { path: '/rider/messages', name: 'rider-messages', ...(chatEnabled ? { component: Messages } : { redirect: '/rider' }) },
-  { path: '/rider/messages/:id', name: 'rider-chat', ...(chatEnabled ? { component: ChatRoom } : { redirect: '/rider' }) },
+  { path: '/rider/messages', name: 'rider-messages', redirect: '/rider' },
+  { path: '/rider/messages/:id', name: 'rider-chat', redirect: '/rider' },
 ]
 
 const router = createRouter({

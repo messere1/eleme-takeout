@@ -84,11 +84,15 @@ onMounted(() => {
     <div ref="browseBlock" class="browse-block" @scroll.passive="maybeLoadMore">
       <HomeHero @search="goSearch" @open-tile="handleTileClick" />
 
-      <HomeCategoryStrip
-        :categories="categories"
-        :active-category-id="activeCategoryId"
-        @select="selectCategory"
-      />
+      <div class="campus-bar">
+        <div class="campus-stats">
+          <span class="c-stat"><strong>严选</strong> 校园周边口碑门店</span>
+          <span class="c-sep" aria-hidden="true">·</span>
+          <span class="c-stat"><strong>现点现做</strong> 热食准时送达</span>
+          <span class="c-sep" aria-hidden="true">·</span>
+          <span class="c-stat"><strong>虚拟钱包 &amp; 积分</strong> 下单立抵</span>
+        </div>
+      </div>
 
       <section v-if="recommended.length" class="recommend" data-testid="home-recommend">
         <div class="section-head">
@@ -103,13 +107,21 @@ onMounted(() => {
         </div>
       </section>
 
+      <HomeCategoryStrip
+        :categories="categories"
+        :active-category-id="activeCategoryId"
+        @select="selectCategory"
+      />
+
       <section class="shop-feed">
         <div class="feed-head">
           <div class="section-head-left">
             <h2 class="section-title">{{ activeCategoryName }}</h2>
             <span v-if="displayedShops.length" class="shop-count">共 {{ displayedShops.length }} 家</span>
           </div>
-          <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
+          <div class="feed-head-actions">
+            <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
+          </div>
         </div>
 
         <HomeFilterBar
@@ -252,6 +264,41 @@ onMounted(() => {
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+}
+.feed-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.campus-bar {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 1rem;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #ffffff 0%, #fff8f3 100%);
+  border: 1px solid rgba(255, 85, 0, 0.14);
+  box-shadow: var(--shadow-card);
+}
+.campus-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+.c-stat strong {
+  color: #e64500;
+  font-family: var(--font-num);
+  font-weight: 700;
+}
+.c-sep {
+  color: #d1d5db;
 }
 
 /* 猜你喜欢卷轴 */

@@ -177,13 +177,33 @@ onMounted(load)
 <template>
   <section class="console">
     <div class="console-top">
-      <h2>商家后台</h2>
+      <div>
+        <h2>商家后台</h2>
+        <p class="console-sub">门店信息、营业状态、菜单分类与快捷经营入口</p>
+      </div>
       <nav class="console-nav">
-        <RouterLink to="/merchant">店铺</RouterLink>
+        <RouterLink to="/merchant" class="nav-active">店铺</RouterLink>
         <RouterLink to="/merchant/products">商品管理</RouterLink>
         <RouterLink to="/merchant/orders">订单管理</RouterLink>
         <RouterLink to="/merchant/refunds" data-testid="console-nav-refunds">退款审批</RouterLink>
+        <RouterLink to="/merchant/wallet">商家钱包</RouterLink>
+        <RouterLink to="/merchant/profile">店铺资料</RouterLink>
       </nav>
+    </div>
+
+    <div v-if="shop" class="console-kpis">
+      <div class="kpi-card">
+        <span>当前营业状态</span>
+        <strong :class="{ ok: shop.status === 'OPEN' }">{{ shopStatusText(shop.status) }}</strong>
+      </div>
+      <div class="kpi-card">
+        <span>已建菜单分类</span>
+        <strong class="num">{{ categories.length }} <small>个</small></strong>
+      </div>
+      <div class="kpi-card">
+        <span>营业时段</span>
+        <strong class="num">{{ openingTime && closingTime ? `${openingTime}–${closingTime}` : '全天未限' }}</strong>
+      </div>
     </div>
 
     <p v-if="missingShop" class="console-missing">
@@ -348,20 +368,76 @@ onMounted(load)
   gap: 1rem;
   flex-wrap: wrap;
 }
+.console-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.console-nav {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
 .console-nav a {
-  margin-left: 0.6rem;
-  color: var(--el-color-primary);
+  padding: 0.34rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-line);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 0.83rem;
   font-weight: 600;
   text-decoration: none;
+  transition: all 0.15s ease;
+}
+.console-nav a:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+.console-nav a.nav-active {
+  background: var(--brand-gradient);
+  border-color: transparent;
+  color: #ffffff;
+}
+.console-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.kpi-card {
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 0.85rem 1.05rem;
+  box-shadow: var(--shadow-card);
+}
+.kpi-card span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.kpi-card strong {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 1.15rem;
+  color: var(--text-primary);
+}
+.kpi-card strong.ok {
+  color: #1f7a3e;
+}
+.kpi-card small {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 .panel {
   background: #fff;
-  border-radius: var(--card-radius);
-  padding: 1.25rem 1.5rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.3rem 1.5rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 .panel h3 {
   margin: 0 0 0.25rem;
@@ -413,12 +489,18 @@ onMounted(load)
 .primary-btn {
   border: none;
   background: var(--brand-gradient);
-  color: #2b1d00;
+  color: #ffffff;
   font-weight: 600;
   border-radius: 999px;
-  padding: 0.5rem 1.3rem;
+  padding: 0.52rem 1.35rem;
   cursor: pointer;
   align-self: flex-start;
+  box-shadow: 0 4px 12px rgba(255, 85, 0, 0.2);
+}
+.primary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 .cat-list {
   list-style: none;

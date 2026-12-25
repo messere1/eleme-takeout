@@ -87,6 +87,25 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
 
     <p v-if="message" class="console-message">{{ message }}</p>
 
+    <div class="mo-kpis">
+      <div class="mo-kpi">
+        <span>本页订单</span>
+        <strong class="num">{{ orders.length }}</strong>
+      </div>
+      <div class="mo-kpi accent">
+        <span>待接单</span>
+        <strong class="num">{{ orders.filter((o) => canAccept(o)).length }}</strong>
+      </div>
+      <div class="mo-kpi">
+        <span>进行中</span>
+        <strong class="num">{{ orders.filter((o) => o.status === 'ACCEPTED' || o.status === 'DELIVERING').length }}</strong>
+      </div>
+      <div class="mo-kpi">
+        <span>本页金额</span>
+        <strong class="num">¥{{ formatMoney(orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0)) }}</strong>
+      </div>
+    </div>
+
     <div class="order-filters">
       <label for="order-mgmt-status">状态</label>
       <select
@@ -125,10 +144,16 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
           class="order-row"
         >
           <div class="order-main">
-            <span class="order-no">{{ order.orderType === 'POINTS_REDEMPTION' ? '积分兑换 · ' : '' }}{{ order.orderNo }}</span>
-            <span class="order-status">{{ statusText(order.status) }}</span>
+            <div class="order-head-line">
+              <span class="order-no num">{{ order.orderType === 'POINTS_REDEMPTION' ? '积分兑换 · ' : '' }}{{ order.orderNo }}</span>
+              <span class="order-status" :class="`st-${(order.status || '').toLowerCase()}`">{{ statusText(order.status) }}</span>
+              <span class="pay-tag" :class="order.paymentStatus === 'PAID' ? 'paid' : 'unpaid'">
+                {{ order.paymentStatus === 'PAID' ? '已支付' : '未支付' }}
+              </span>
+            </div>
+            <span v-if="order.createdAt" class="order-sub-time num">{{ new Date(order.createdAt).toLocaleString() }}</span>
           </div>
-          <div class="order-amount">¥{{ formatMoney(order.totalAmount) }}</div>
+          <div class="order-amount num">¥{{ formatMoney(order.totalAmount) }}</div>
           <div class="order-actions">
             <!-- 只看 status 不够：支付后 status 仍是 CREATED，必须同时看 paymentStatus -->
             <button
@@ -170,8 +195,26 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
       >下一页</button>
     </footer>
 
-    <h2>退款申请</h2><div v-if="!refunds.length" class="orders-empty">暂无退款申请</div>
-    <div v-for="r in refunds" :key="r.id" class="order-row"><span>订单 {{r.orderId}} · ¥{{formatMoney(r.amount)}} · {{r.reason}}</span><span>{{r.status}}</span><div v-if="r.status==='PENDING'"><button @click="decideRefund(r,'APPROVED')">批准</button><button @click="decideRefund(r,'REJECTED')">拒绝</button></div></div>
+    <section class="refund-panel">
+      <div class="refund-panel-head">
+        <h2>历史退款申请</h2>
+        <RouterLink to="/merchant/refunds" class="v2-refund-link">前往钱包退款审批 ›</RouterLink>
+      </div>
+      <div v-if="!refunds.length" class="orders-empty">暂无退款申请</div>
+      <div v-for="r in refunds" :key="r.id" class="order-row refund-row-card">
+        <div class="order-main">
+          <strong class="num">订单 #{{ r.orderId }} · ¥{{ formatMoney(r.amount) }}</strong>
+          <span class="refund-reason">{{ r.reason }}</span>
+        </div>
+        <span class="order-status" :class="`st-${(r.status || '').toLowerCase()}`">
+          {{ r.status === 'PENDING' ? '待审核' : r.status === 'APPROVED' ? '已批准' : r.status === 'REJECTED' ? '已拒绝' : r.status }}
+        </span>
+        <div v-if="r.status === 'PENDING'" class="order-actions">
+          <button class="primary-btn small" @click="decideRefund(r, 'APPROVED')">批准</button>
+          <button class="reject-btn" @click="decideRefund(r, 'REJECTED')">拒绝</button>
+        </div>
+      </div>
+    </section>
   </section>
 </template>
 
@@ -240,14 +283,122 @@ async function decideRefund(r,status){try{const x=await decideMerchantRefund(r.i
   color: #aaa;
   font-size: 0.78rem;
 }
+.mo-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.mo-kpi {
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 13px;
+  padding: 0.8rem 0.95rem;
+  box-shadow: var(--shadow-card);
+}
+.mo-kpi.accent {
+  background: #fff7f2;
+  border-color: #ffe0cc;
+}
+.mo-kpi span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.mo-kpi strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.25rem;
+  color: var(--text-primary);
+}
+.mo-kpi.accent strong {
+  color: var(--brand-primary);
+}
+.order-head-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.order-sub-time {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.pay-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+}
+.pay-tag.paid {
+  background: #edf9f0;
+  color: #1f7a3e;
+}
+.pay-tag.unpaid {
+  background: #f2f4f7;
+  color: #6b7280;
+}
+.order-status.st-completed,
+.order-status.st-approved {
+  background: #edf9f0;
+  color: #1f7a3e;
+}
+.order-status.st-accepted,
+.order-status.st-delivering,
+.order-status.st-delivered {
+  background: #edf5ff;
+  color: #1664d6;
+}
+.order-status.st-cancelled,
+.order-status.st-rejected {
+  background: #f2f4f7;
+  color: #6b7280;
+}
+.refund-panel {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.refund-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.v2-refund-link {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--brand-primary);
+  text-decoration: none;
+}
+.refund-reason {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+.reject-btn {
+  border: 1px solid #ffd5cc;
+  background: #fff3f0;
+  color: #cf1322;
+  border-radius: 999px;
+  padding: 0.35rem 0.95rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
 .primary-btn {
   border: none;
   background: var(--brand-gradient);
-  color: #2b1d00;
+  color: #ffffff;
   font-weight: 600;
   border-radius: 999px;
-  padding: 0.45rem 1.1rem;
+  padding: 0.46rem 1.15rem;
   cursor: pointer;
+  box-shadow: 0 4px 10px rgba(255, 85, 0, 0.2);
+}
+@media (max-width: 640px) {
+  .mo-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .primary-btn.small {
   padding: 0.35rem 1rem;

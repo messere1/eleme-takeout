@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 订单列表页：顶部四个分类页签（全部 / 待收货·使用 / 待评价 / 退款·取消），
-// 全量拉取 + 前端分类分页；评价状态来自 V2 review-status。
+// 全量拉取 + 前端分类分页；已完成订单的评价状态通过 getOrderReview 查询。
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,14 +13,13 @@ vi.mock('@/api/order', () => ({
 }))
 
 vi.mock('@/api/v2/reviews', () => ({
-  listReviewStatus: vi.fn(),
   getOrderReview: vi.fn(),
   getReviewTags: vi.fn(),
   submitReview: vi.fn(),
 }))
 
 import { cancelOrder, confirmOrder, listOrders } from '@/api/order'
-import { listReviewStatus } from '@/api/v2/reviews'
+import { getOrderReview } from '@/api/v2/reviews'
 import { mountView } from '@/test/mountView'
 import Orders from './Orders.vue'
 
@@ -54,14 +53,14 @@ const ORDERS = [
   makeOrder(8, 'REFUNDED'), // 退款/取消
 ]
 
-const REVIEW_STATUS = {
-  5: { reviewed: false, reviewId: null, completedAt: daysAgo(1) },
-  6: { reviewed: false, reviewId: null, completedAt: daysAgo(20) },
+const REVIEW_BY_ORDER = {
+  5: null,
+  6: null,
 }
 
-async function mountOrders(items = ORDERS, reviewStatus = REVIEW_STATUS) {
+async function mountOrders(items = ORDERS, reviewsByOrder = REVIEW_BY_ORDER) {
   listOrders.mockResolvedValue({ items: structuredClone(items), page: 1, size: 100, total: items.length, totalPages: 1 })
-  listReviewStatus.mockResolvedValue(structuredClone(reviewStatus))
+  getOrderReview.mockImplementation(async (id) => reviewsByOrder[id] ?? null)
   const ctx = await mountView(Orders, { path: '/orders' })
   await flushPromises()
   return ctx
@@ -125,7 +124,7 @@ describe('订单列表页', () => {
   it('已评价订单显示「已评价」并可跳到评价详情', async () => {
     const { wrapper, router } = await mountOrders(
       [makeOrder(9, 'COMPLETED', { paidAt: daysAgo(2) })],
-      { 9: { reviewed: true, reviewId: 'rv_9', completedAt: daysAgo(2) } },
+      { 9: { reviewId: 'rv_9', score: 5 } },
     )
     await wrapper.get('[data-testid="orders-review-done-9"]').trigger('click')
     await flushPromises()
@@ -200,7 +199,7 @@ describe('订单列表页', () => {
 
   it('加载失败时给出可理解的错误并保持空状态', async () => {
     listOrders.mockRejectedValue(new Error('网络错误'))
-    listReviewStatus.mockResolvedValue({})
+    getOrderReview.mockResolvedValue(null)
     const { wrapper } = await mountView(Orders, { path: '/orders' })
     await flushPromises()
     expect(wrapper.text()).toContain('无法加载订单')

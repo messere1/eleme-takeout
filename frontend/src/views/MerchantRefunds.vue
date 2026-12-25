@@ -79,6 +79,15 @@ onMounted(() => load(1))
           <span>{{ formatDateTime(refund.createdAt, '—') }}</span>
         </div>
         <p class="reason">原因：{{ refund.reason }}</p>
+        <div v-if="refund.evidenceUrls?.length" class="evidence-links">
+          <a v-for="url in refund.evidenceUrls" :key="url" :href="url" target="_blank" rel="noopener noreferrer">{{ url }}</a>
+        </div>
+        <p v-if="refund.status === 'APPROVED'" class="settled-meta num">
+          钱包退回 ¥{{ formatMoney(refund.walletRefundedAmount) }}
+          · 返还积分 {{ refund.pointsReturned || 0 }}
+          <span v-if="refund.pointsRevoked"> · 撤销积分 {{ refund.pointsRevoked }}</span>
+          <span v-if="Number(refund.rewardRecoveredAmount) > 0"> · 扣回优惠 ¥{{ formatMoney(refund.rewardRecoveredAmount) }}</span>
+        </p>
         <div v-if="refund.status === 'PENDING'" class="row-actions">
           <button class="danger" :disabled="acting === refund.refundId" :data-testid="`mrefund-reject-${refund.refundId}`" @click="decide(refund, 'REJECTED')">驳回</button>
           <button class="primary" :disabled="acting === refund.refundId" :data-testid="`mrefund-approve-${refund.refundId}`" @click="decide(refund, 'APPROVED')">通过</button>
@@ -129,12 +138,34 @@ onMounted(() => load(1))
 }
 .row {
   background: #fff;
-  border-radius: var(--card-radius);
-  padding: 0.9rem 1rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.42rem;
+}
+.evidence-links {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.evidence-links a {
+  font-size: 0.78rem;
+  color: var(--brand-primary-deep);
+  background: #fff5ed;
+  padding: 0.16rem 0.55rem;
+  border-radius: 6px;
+  text-decoration: none;
+}
+.settled-meta {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
 }
 .row-main,
 .row-meta {

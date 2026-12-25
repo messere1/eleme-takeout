@@ -40,7 +40,7 @@ public class JwtService {
 
     public JwtClaims parse(String token) {
         try {
-            String[] parts = token.split("\\.");
+            String[] parts = token.split("\\.", -1);
             if (parts.length != 3 || !java.security.MessageDigest.isEqual(sign(parts[0] + "." + parts[1]), DECODER.decode(parts[2]))) {
                 throw new IllegalArgumentException("令牌签名无效");
             }

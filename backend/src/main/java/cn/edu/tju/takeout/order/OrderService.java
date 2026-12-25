@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -55,14 +56,19 @@ public class OrderService {
     @Transactional
     public OrderView create(Long userId, String address) {
         User user = userMapper.findById(userId).orElse(null);
+        String resolvedAddress = address != null ? address : (user != null ? user.getAddress() : "未填写地址");
+        if (resolvedAddress == null || resolvedAddress.isBlank()) {
+            throw BusinessException.validation("收货地址不能为空");
+        }
         return create(userId, new CreateOrderRequest(null,
-                user != null ? user.getNickname() : "收货人",
-                user != null ? user.getPhone() : "0000000",
-                address != null ? address : (user != null ? user.getAddress() : "未填写地址"), false));
+                user != null && user.getNickname() != null ? user.getNickname() : "收货人",
+                user != null && user.getPhone() != null ? user.getPhone() : "0000000",
+                resolvedAddress, false));
     }
 
     @Transactional
     public OrderView create(Long userId, CreateOrderRequest request) {
+        cartMapper.lockByUserId(userId);
         CheckoutSelection selection = CheckoutSelection.select(
                 cartMapper.findCheckoutLinesByUserId(userId), request.shopId());
         Long shopId = selection.shopId();
@@ -112,7 +118,9 @@ public class OrderService {
     }
 
     private void reserveStock(List<CartCheckoutLine> lines) {
-        for (CartCheckoutLine line : lines) {
+        List<CartCheckoutLine> ordered = new ArrayList<>(lines);
+        ordered.sort(Comparator.comparing(CartCheckoutLine::getProductId));
+        for (CartCheckoutLine line : ordered) {
             if (productMapper.decreaseStockIfAvailable(line.getProductId(), line.getQuantity()) == 0) {
                 throw BusinessException.conflict("商品库存不足");
             }
@@ -229,10 +237,10 @@ public class OrderService {
     @Transactional
     public OrderView confirmReceived(Long userId, Long orderId) {
         Order order = requireOrder(orderId);
-        order.requireLegacy();
         if (!order.getUserId().equals(userId)) {
             throw forbidden();
         }
+        order.requireLegacy();
         if (orderMapper.transitionStatus(orderId, OrderStatus.DELIVERED.name(), OrderStatus.COMPLETED.name()) == 0) {
             throw BusinessException.conflict("订单状态不可确认收货");
         }
@@ -242,13 +250,17 @@ public class OrderService {
     @Transactional
     public OrderView pay(Long userId, Long orderId) {
         Order order = requireOrder(orderId);
-        order.requireLegacy();
         if (!order.getUserId().equals(userId)) throw forbidden();
+        order.requireLegacy();
         if ("PAID".equals(order.getPaymentStatus())) {
             return OrderView.from(order, orderMapper.findItemsByOrderId(orderId));
         }
         LocalDateTime now = LocalDateTime.now(clock);
         if (orderMapper.markPaid(orderId, userId, now) == 0) {
+            Order latest = requireOrder(orderId);
+            if ("PAID".equals(latest.getPaymentStatus())) {
+                return OrderView.from(latest, orderMapper.findItemsByOrderId(orderId));
+            }
             throw BusinessException.conflict("订单已超时或当前状态不可支付");
         }
         return updatedView(orderId);
@@ -287,7 +299,9 @@ public class OrderService {
     }
 
     private void restoreStock(List<OrderItem> items) {
-        for (OrderItem item : items) {
+        List<OrderItem> ordered = new ArrayList<>(items);
+        ordered.sort(Comparator.comparing(OrderItem::getProductId));
+        for (OrderItem item : ordered) {
             productMapper.increaseStock(item.getProductId(), item.getQuantity());
         }
     }

@@ -43,14 +43,22 @@
 .field input,
 .field select,
 .field textarea {
-  border: 1px solid #eee;
+  border: 1px solid #dfe4ec;
   border-radius: 10px;
-  padding: 0.5rem 0.65rem;
+  padding: 0.52rem 0.72rem;
   font: inherit;
-  color: #333;
+  color: var(--text-primary);
   background: #fff;
   min-width: 0;
   resize: vertical;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(255, 85, 0, 0.12);
 }
 .checkbox {
   display: flex;
@@ -126,16 +134,20 @@ button {
 }
 .data-table th,
 .data-table td {
-  border: 1px solid #f0f0f0;
-  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--border-line);
+  padding: 0.62rem 0.75rem;
   text-align: left;
-  vertical-align: top;
-  word-break: break-all;
+  vertical-align: middle;
+  word-break: break-word;
 }
 .data-table th {
-  background: #fafafa;
-  color: #666;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
   font-weight: 600;
+  font-size: 0.8rem;
+}
+.data-table tbody tr:hover {
+  background: #fffaf6;
 }
 .pill {
   display: inline-block;

@@ -24,7 +24,11 @@ class WalletTasks {
         for (String request:store.db.queryForList("""
                 SELECT id FROM wallet_withdrawals WHERE status='PENDING' ORDER BY created_at LIMIT 50
                 """,String.class)) {
-            service.reconcile(request,"SUCCESS".equals(outcome));
+            try {
+                service.reconcile(request,"SUCCESS".equals(outcome));
+            } catch (RuntimeException ex) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).error("提现 {} 结算任务失败",request,ex);
+            }
         }
     }
 
@@ -44,7 +48,11 @@ class WalletTasks {
         for (String wallet:store.db.queryForList("""
                 SELECT DISTINCT wallet_id FROM wallet_debts WHERE outstanding>0 AND charged_through<?
                 """,String.class,java.time.LocalDate.ofInstant(store.clock.instant(),java.time.ZoneOffset.UTC))) {
-            service.accrue(wallet);
+            try {
+                service.accrue(wallet);
+            } catch (RuntimeException ex) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).error("钱包 {} 计息任务失败",wallet,ex);
+            }
         }
     }
 }

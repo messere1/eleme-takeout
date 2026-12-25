@@ -56,7 +56,7 @@ public interface ProductMapper {
 
     @Update("""
             UPDATE products SET stock = stock - #{quantity}
-            WHERE id = #{productId} AND deleted = FALSE AND stock >= #{quantity}
+            WHERE id = #{productId} AND deleted = FALSE AND status = 'ON_SALE' AND stock >= #{quantity}
             """)
     int decreaseStockIfAvailable(Long productId, Integer quantity);
 

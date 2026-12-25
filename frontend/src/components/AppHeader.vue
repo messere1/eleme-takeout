@@ -72,7 +72,7 @@ const homePath = computed(() => ({
       </div>
 
       <div class="brand-actions">
-        <RouterLink v-if="isStorefront && logged" to="/coupons" class="quick-pill">红包卡券</RouterLink>
+        <RouterLink v-if="isStorefront && logged" to="/points" class="quick-pill">积分商城</RouterLink>
         <RouterLink v-if="isStorefront && logged" to="/wallet" class="quick-pill">钱包</RouterLink>
         <RouterLink v-if="role === 'MERCHANT'" to="/merchant/wallet" class="quick-pill">钱包</RouterLink>
         <RouterLink v-if="role === 'ADMIN'" to="/admin/wallet" class="quick-pill">钱包</RouterLink>
@@ -250,6 +250,15 @@ const homePath = computed(() => ({
   font-weight: 500;
 }
 .quick-pill:hover { background: rgba(255, 255, 255, 0.26); }
+.brand-bar:not(.vibrant) .quick-pill {
+  color: #e04600;
+  background: #fff5ee;
+  border-color: #ffd8c2;
+  font-weight: 600;
+}
+.brand-bar:not(.vibrant) .quick-pill:hover {
+  background: #ffece0;
+}
 .nav-link.logout {
   border: 1px solid rgba(255, 255, 255, 0.3);
   background: #ffffff;

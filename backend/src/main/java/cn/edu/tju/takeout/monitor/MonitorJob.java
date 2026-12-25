@@ -11,7 +11,7 @@ class MonitorJob {
     private final AlertService alerts;
     private final ApiMetrics metrics;
     private final Clock clock;
-    private long cursor;
+    private volatile long cursor;
 
     MonitorJob(AlertService alerts, ApiMetrics metrics, Clock clock) {
         this.alerts = alerts;
@@ -21,7 +21,7 @@ class MonitorJob {
     }
 
     @Scheduled(fixedDelay = 1000)
-    void tick() {
+    synchronized void tick() {
         long now = clock.instant().getEpochSecond();
         metrics.expire(now);
         if (now > cursor) {

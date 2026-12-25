@@ -6,11 +6,9 @@ vi.mock('@/api/user', () => ({ getProfile: vi.fn() }))
 vi.mock('@/api/order', () => ({ listOrders: vi.fn() }))
 vi.mock('@/api/v2/wallet', () => ({ getMyWallet: vi.fn() }))
 vi.mock('@/api/v2/points', () => ({ getMyPoints: vi.fn() }))
-vi.mock('@/api/v2/coupons', () => ({ listCoupons: vi.fn() }))
 
 import { listOrders } from '@/api/order'
 import { getProfile } from '@/api/user'
-import { listCoupons } from '@/api/v2/coupons'
 import { getMyPoints } from '@/api/v2/points'
 import { getMyWallet } from '@/api/v2/wallet'
 import { mountView } from '@/test/mountView'
@@ -26,7 +24,6 @@ async function mountProfile() {
   })
   getMyWallet.mockResolvedValue({ availableAmount: '82.50', withdrawableAmount: '70.50', currency: 'CNY' })
   getMyPoints.mockResolvedValue({ availablePoints: 660 })
-  listCoupons.mockResolvedValue({ items: [{ couponId: 'a', status: 'UNUSED' }, { couponId: 'b', status: 'UNUSED' }] })
   const ctx = await mountView(ProfileHome, { path: '/profile' })
   await flushPromises()
   return ctx
@@ -54,8 +51,8 @@ describe('我的首页', () => {
   it('订单入口按状态带参数跳转，统计数与接口一致', async () => {
     const { wrapper, router } = await mountProfile()
 
-    expect(wrapper.get('[data-testid="profile-stat-coupons"]').text()).toContain('2')
     expect(wrapper.get('[data-testid="profile-stat-points"]').text()).toContain('660')
+    expect(wrapper.text()).not.toContain('红包卡券')
 
     await wrapper.get('[data-testid="profile-order-to-receive"]').trigger('click')
     await flushPromises()

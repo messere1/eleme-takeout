@@ -6,13 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/order', () => ({ getOrder: vi.fn(), payOrder: vi.fn() }))
 vi.mock('@/api/wallet', () => ({ readWallet: vi.fn(), writeWallet: vi.fn() }))
+vi.mock('@/api/v2/points', () => ({ getMyPoints: vi.fn(() => Promise.resolve({ availablePoints: 100000 })) }))
 import { readWallet, writeWallet } from '@/api/wallet'
-vi.mock('@/api/v2/coupons', () => ({
-  listCoupons: vi.fn(() => Promise.resolve({ items: [] })),
-  useCoupon: vi.fn(() => Promise.resolve({})),
-  pickUsable: (list) => list || [],
-  discountOf: () => 0,
-}))
+import { getMyPoints } from '@/api/v2/points'
 
 import { getOrder, payOrder } from '@/api/order'
 import { mountView } from '@/test/mountView'
@@ -123,4 +119,37 @@ it('赠金不足45%时整笔使用本金', async () => {
     expiresAt: '2099-01-01T00:00:00Z' })
   const { wrapper } = await mountPay({ settlementMode: 'WALLET', totalAmount: 100 })
   expect(wrapper.text()).toContain('赠金 ¥0.00 · 本金 ¥100.00')
+})
+
+it('钱包单展示可用积分，可一键全部使用并展示积分抵扣明细', async () => {
+  getMyPoints.mockResolvedValueOnce({ availablePoints: 500 })
+  readWallet.mockResolvedValue({ availableAmount: '30.00' })
+  writeWallet
+    .mockResolvedValueOnce({ quoteId: 'q0', payableAmount: '17.00', pointsDiscount: '0.00', expiresAt: '2099-01-01T00:00:00Z' })
+    .mockResolvedValueOnce({ quoteId: 'q1', payableAmount: '12.00', pointsDiscount: '5.00', expiresAt: '2099-01-01T00:00:00Z' })
+  const { wrapper } = await mountPay({ settlementMode: 'WALLET' })
+
+  expect(wrapper.get('[data-testid="pay-points-balance"]').text()).toContain('可用 500 积分')
+  await wrapper.get('[data-testid="pay-use-all-points"]').trigger('click')
+  await flushPromises()
+
+  expect(writeWallet).toHaveBeenLastCalledWith('/orders/11/checkout-quotes', { pointsToUse: 500 })
+  expect(wrapper.get('[data-testid="pay-points-discount"]').text()).toContain('5.00')
+  expect(wrapper.get('[data-testid="pay-amount"]').text()).toContain('12.00')
+})
+
+it('积分超过可用余额时提示并禁用报价', async () => {
+  getMyPoints.mockResolvedValueOnce({ availablePoints: 50 })
+  readWallet.mockResolvedValue({ availableAmount: '30.00' })
+  writeWallet.mockResolvedValueOnce({ quoteId: 'q0', payableAmount: '17.00', pointsDiscount: '0.00', expiresAt: '2099-01-01T00:00:00Z' })
+  const { wrapper } = await mountPay({ settlementMode: 'WALLET' })
+
+  await wrapper.get('[data-testid="pay-points-input"]').setValue('100')
+  expect(wrapper.get('[data-testid="pay-points-hint"]').text()).toContain('可用积分仅 50 分')
+  expect(wrapper.get('[data-testid="pay-quote-btn"]').element.disabled).toBe(true)
+})
+
+it('旧版结算订单提示不支持积分抵现', async () => {
+  const { wrapper } = await mountPay()
+  expect(wrapper.get('[data-testid="pay-legacy-note"]').text()).toContain('旧版（LEGACY）结算')
 })

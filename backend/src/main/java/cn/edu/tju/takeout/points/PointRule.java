@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 public record PointRule(long ruleId, int version, Kind kind, Channel channel, boolean enabled,
                         Instant effectiveFrom, Instant effectiveTo, int priority, Config config) {
@@ -21,9 +22,14 @@ public record PointRule(long ruleId, int version, Kind kind, Channel channel, bo
                           Instant effectiveTo, Integer priority, Config config) {
         PointRule create(long id) {
             if (kind == null || channel == null || enabled == null || priority == null || priority < 0
-                    || effectiveFrom == null || effectiveTo == null || !effectiveFrom.isBefore(effectiveTo)
+                    || effectiveFrom == null || effectiveTo == null
                     || config == null || config.pointsPerYuan == null || config.pointsPerYuan < 0
                     || (kind == Kind.REDEEM) != (channel == Channel.ORDER_CHECKOUT)) {
+                throw validation("积分规则或生效区间无效");
+            }
+            Instant from = effectiveFrom.truncatedTo(ChronoUnit.MICROS);
+            Instant to = effectiveTo.truncatedTo(ChronoUnit.MICROS);
+            if (!from.isBefore(to)) {
                 throw validation("积分规则或生效区间无效");
             }
             if (kind == Kind.EARN) {
@@ -33,18 +39,22 @@ public record PointRule(long ruleId, int version, Kind kind, Channel channel, bo
                     throw validation("积分奖励配置无效");
                 }
             } else if (config.pointsPerYuan == 0 || config.maxDiscountBps == null
-                    || config.maxDiscountBps < 0 || config.maxDiscountBps > 9999
+                    || config.maxDiscountBps < 1 || config.maxDiscountBps > 9999
                     || config.fixedPoints != null || config.validDays != null) {
                 throw validation("抵扣规则无效");
             }
-            return new PointRule(id, 1, kind, channel, enabled, effectiveFrom, effectiveTo, priority, config);
+            return new PointRule(id, 1, kind, channel, enabled, from, to, priority, config);
         }
     }
 
     long reward(BigDecimal paid) {
         if (channel != Channel.ORDER_COMPLETED) return config.fixedPoints;
-        return paid.multiply(BigDecimal.valueOf(config.pointsPerYuan))
-                .setScale(0, RoundingMode.DOWN).add(BigDecimal.valueOf(config.fixedPoints)).longValueExact();
+        try {
+            return paid.multiply(BigDecimal.valueOf(config.pointsPerYuan))
+                    .setScale(0, RoundingMode.DOWN).add(BigDecimal.valueOf(config.fixedPoints)).longValueExact();
+        } catch (ArithmeticException ex) {
+            throw validation("积分奖励计算超出范围");
+        }
     }
 
     BigDecimal discount(BigDecimal amount, long points) {
@@ -53,6 +63,9 @@ public record PointRule(long ruleId, int version, Kind kind, Channel channel, bo
         if (value.signum() <= 0 || value.compareTo(limit) > 0
                 || amount.subtract(value).compareTo(new BigDecimal("0.01")) < 0) {
             throw validation("积分抵扣金额为零或超出限制");
+        }
+        if (BigDecimal.valueOf(points).compareTo(value.multiply(BigDecimal.valueOf(config.pointsPerYuan))) != 0) {
+            throw validation("积分抵扣数量须为有效抵扣单位的整数倍");
         }
         return value;
     }

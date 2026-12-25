@@ -129,6 +129,8 @@ class WalletRefundService {
     }
 
     private Object decide(UserPrincipal actor,String id,JsonNode body) {
+        if (!"ADMIN".equals(actor.role()) && !"MERCHANT".equals(actor.role()))
+            throw BusinessException.forbidden("无权审批退款申请");
         String status=text(body,"status",12);
         if (!Set.of("APPROVED","REJECTED").contains(status)) throw invalid("status");
         long refund=parse(id);

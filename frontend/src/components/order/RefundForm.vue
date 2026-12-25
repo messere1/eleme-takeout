@@ -1,5 +1,4 @@
 <script setup>
-// 订单详情内的退款申请表单：只负责输入与展示，校验/提交由领域规则与父页面负责。
 defineProps({
   canSubmit: { type: Boolean, default: false },
   submitting: { type: Boolean, default: false },
@@ -16,7 +15,10 @@ const evidence = defineModel('evidence', { type: String, default: '' })
 
 <template>
   <section class="refund-box">
-    <h3>申请退款</h3>
+    <div class="refund-head">
+      <h3>申请退款</h3>
+      <span class="refund-sub">提交后将由商家或平台审核处理</span>
+    </div>
     <el-input
       v-model="amount"
       type="text"
@@ -28,7 +30,7 @@ const evidence = defineModel('evidence', { type: String, default: '' })
       v-model="reason"
       maxlength="255"
       data-testid="refund-reason"
-      placeholder="退款原因"
+      placeholder="请填写退款原因"
     />
     <el-input
       v-model="evidence"
@@ -42,37 +44,78 @@ const evidence = defineModel('evidence', { type: String, default: '' })
       :disabled="!canSubmit"
       data-testid="refund-submit"
       @click="emit('submit')"
-    >{{ submitting ? '提交中…' : '提交退款申请' }}</button>
+    >
+      {{ submitting ? '提交中…' : '提交退款申请' }}
+    </button>
     <p v-if="hint" data-testid="refund-hint" class="refund-hint">{{ hint }}</p>
-    <p v-if="message">{{ message }}</p>
+    <p v-if="message" class="refund-msg" :class="{ ok: message.includes('已提交') }">{{ message }}</p>
   </section>
 </template>
 
 <style scoped>
 .refund-box {
-  border-top: 1px dashed #eee;
-  padding-top: 1rem;
+  border-top: 1px dashed var(--border-line);
+  padding-top: 1.05rem;
   display: grid;
-  gap: 0.6rem;
+  gap: 0.65rem;
+}
+.refund-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 .refund-box h3 {
   margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.refund-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 .refund-box button {
   border: 0;
   border-radius: 999px;
-  padding: 0.5rem;
+  padding: 0.65rem 1.2rem;
   background: var(--brand-gradient);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(255, 85, 0, 0.2);
+}
+.refund-box button:hover:not(:disabled) {
+  opacity: 0.94;
 }
 .refund-box button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+  box-shadow: none;
 }
 .refund-box p {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
 }
 .refund-hint {
-  color: #e34d1c;
+  color: #cf341c;
+  background: #fff3f0;
+  border: 1px solid #ffd5cc;
+  border-radius: 9px;
+  padding: 0.45rem 0.7rem;
+}
+.refund-msg {
+  color: #cf341c;
+  background: #fff3f0;
+  border: 1px solid #ffd5cc;
+  border-radius: 9px;
+  padding: 0.5rem 0.75rem;
+  font-weight: 500;
+}
+.refund-msg.ok {
+  color: #1f7a3e;
+  background: #edf9f0;
+  border-color: #bfe8ca;
 }
 </style>

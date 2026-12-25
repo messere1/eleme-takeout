@@ -83,6 +83,7 @@ class WalletAdminService {
         long days=integer(body,"graceDays",1,365), bps=integer(body,"dailyInterestBps",0,1000);
         if (!body.path("vip").isBoolean()) throw invalid("vip");
         var wallet = current(id,body);
+        if (wallet.merchant()) throw conflict("BUSINESS_CONFLICT","商家钱包不支持授信透支配置");
         long reward = Math.min(wallet.creditReward(),VirtualWallet.rewardCap(limit));
         wallet.validateLimit(limit + reward);
         store.db.update("""
@@ -94,11 +95,13 @@ class WalletAdminService {
 
     @Transactional
     public Object changeStatus(long actor,String id,JsonNode body) {
-        String status=text(body,"status",12), reason=text(body,"reason",255);
+        String status=text(body,"status",12), reason=text(body,"reason",255).trim();
         if (!Set.of("ACTIVE","RESTRICTED").contains(status)) throw invalid("status");
         current(id,body);
         store.db.update("UPDATE wallets SET status=?,version=version+1 WHERE id=?",status,id);
         store.audit(actor,"STATUS",id,reason);
-        return credit.view(store.lock(id));
+        var updated=store.lock(id);
+        credit.accrue(updated);
+        return credit.view(updated);
     }
 }

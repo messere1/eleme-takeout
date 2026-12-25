@@ -37,8 +37,9 @@ public class RefundService {
         if (!"PAID".equals(order.getPaymentStatus())) {
             throw BusinessException.conflict("仅已支付订单可退款");
         }
-        if (body.amount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw BusinessException.validation("退款金额必须大于0");
+        if (body == null || body.amount() == null || body.amount().compareTo(BigDecimal.ZERO) <= 0
+                || body.amount().scale() > 2) {
+            throw BusinessException.validation("退款金额必须大于0且最多两位小数");
         }
 
         BigDecimal remaining = order.getTotalAmount().subtract(refunds.reserved(orderId));
@@ -47,8 +48,8 @@ public class RefundService {
             throw BusinessException.conflict("退款金额超过可退金额");
         }
 
-        String reason = body.reason().trim();
-        if (reason.isEmpty()) {
+        String reason = body.reason() == null ? "" : body.reason().trim();
+        if (reason.isEmpty() || reason.length() > 255) {
             throw BusinessException.validation("退款原因不能为空");
         }
         List<String> evidence = body.evidenceUrls();
@@ -94,8 +95,28 @@ public class RefundService {
 
     @Transactional
     public RefundRequest merchantDecide(Long actorId, Long id, String status) {
-        requirePendingDecision(id, status);
+        if (status == null || !DECISION_STATUSES.contains(status)) {
+            throw BusinessException.validation("退款处理状态不合法");
+        }
+        if (refunds.isWalletRefund(id)) {
+            throw BusinessException.conflict("请使用钱包退款接口");
+        }
+        RefundRequest current = refunds.findById(id)
+                .orElseThrow(() -> BusinessException.notFound("退款申请不存在"));
+        if (!"PENDING".equals(current.getStatus())) {
+            if (!refunds.belongsToMerchant(id, actorId)) {
+                throw BusinessException.forbidden("退款申请不属于本店");
+            }
+            orders.findById(current.getOrderId()).ifPresent(Order::requireLegacy);
+            throw BusinessException.conflict("退款已处理");
+        }
+        orders.findById(current.getOrderId()).ifPresent(Order::requireLegacy);
         if (refunds.decideForMerchant(id, actorId, status) == 0) {
+            RefundRequest latest = refunds.findById(id)
+                    .orElseThrow(() -> BusinessException.notFound("退款申请不存在"));
+            if (!"PENDING".equals(latest.getStatus()) && refunds.belongsToMerchant(id, actorId)) {
+                throw BusinessException.conflict("退款已处理");
+            }
             throw BusinessException.forbidden("退款申请不属于本店");
         }
         return refunds.findById(id)
