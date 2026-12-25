@@ -98,9 +98,9 @@ onMounted(() => {
       <div ref="campusBarRef" class="campus-map-wrap">
         <div class="campus-bar">
           <div class="campus-stats">
-            <span class="c-stat"><strong>18</strong> 家校园严选门店</span>
+            <span class="c-stat"><strong>26</strong> 家校园严选门店</span>
             <span class="c-sep" aria-hidden="true">·</span>
-            <span class="c-stat"><strong>150+</strong> 道现做热食</span>
+            <span class="c-stat"><strong>200+</strong> 道现做热食</span>
             <span class="c-sep" aria-hidden="true">·</span>
             <span class="c-stat"><strong>高德实景</strong> 骑手实时追踪</span>
           </div>

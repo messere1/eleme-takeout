@@ -136,7 +136,22 @@ function renderMarkers() {
   }
   if (markers.length) {
     mapInstance.add(markers)
-    mapInstance.setFitView([userMarker, ...markers], false, [52, 52, 52, 52], 16)
+    // 优先聚焦当前定位周边 3km 内的门店（若无则取最近的 8 家），避免跨校区门店导致地图过度缩放到全市视角
+    const nearbyIds = new Set(
+      shops.value
+        .filter((s) => Number(s.distanceMeters) <= 3000)
+        .slice(0, 12)
+        .map((s) => s.id),
+    )
+    if (!nearbyIds.size) {
+      for (const s of shops.value.slice(0, 8)) nearbyIds.add(s.id)
+    }
+    const focusMarkers = [userMarker]
+    for (const id of nearbyIds) {
+      const m = markerByShopId.get(id)
+      if (m) focusMarkers.push(m)
+    }
+    mapInstance.setFitView(focusMarkers, false, [52, 52, 52, 52], 16)
   }
 }
 
@@ -161,6 +176,7 @@ async function locateMe() {
   try {
     const pos = await requestBrowserGcj02Location()
     center.value = [pos.lng, pos.lat]
+    selected.value = null
     locateTip.value = `已获取实时定位（${pos.lng.toFixed(4)}, ${pos.lat.toFixed(4)}）· 点击门店标点即可进店`
     await fetchShops()
   } catch (err) {
