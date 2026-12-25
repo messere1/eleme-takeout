@@ -15,9 +15,9 @@ const router = useRouter()
 const showNearbyMap = ref(false)
 const campusBarRef = ref(null)
 
-async function toggleNearbyMap(scrollIntoView = false) {
+async function toggleNearbyMap() {
   showNearbyMap.value = !showNearbyMap.value
-  if (showNearbyMap.value && scrollIntoView) {
+  if (showNearbyMap.value) {
     await nextTick()
     campusBarRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   }
@@ -95,31 +95,27 @@ onMounted(() => {
     <div ref="browseBlock" class="browse-block" @scroll.passive="maybeLoadMore">
       <HomeHero @search="goSearch" @open-tile="handleTileClick" />
 
-      <div ref="campusBarRef" class="campus-bar">
-        <div class="campus-stats">
-          <span class="c-stat"><strong>18</strong> 家校园严选门店</span>
-          <span class="c-sep" aria-hidden="true">·</span>
-          <span class="c-stat"><strong>150+</strong> 道现做热食</span>
-          <span class="c-sep" aria-hidden="true">·</span>
-          <span class="c-stat"><strong>高德实景</strong> 骑手实时追踪</span>
+      <div ref="campusBarRef" class="campus-map-wrap">
+        <div class="campus-bar">
+          <div class="campus-stats">
+            <span class="c-stat"><strong>18</strong> 家校园严选门店</span>
+            <span class="c-sep" aria-hidden="true">·</span>
+            <span class="c-stat"><strong>150+</strong> 道现做热食</span>
+            <span class="c-sep" aria-hidden="true">·</span>
+            <span class="c-stat"><strong>高德实景</strong> 骑手实时追踪</span>
+          </div>
+          <button
+            type="button"
+            class="campus-map-cta"
+            @click="toggleNearbyMap()"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            {{ showNearbyMap ? '收起高德地图' : '高德地图找附近好店' }}
+          </button>
         </div>
-        <button
-          type="button"
-          class="campus-map-cta"
-          @click="toggleNearbyMap(false)"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          {{ showNearbyMap ? '收起高德地图' : '高德地图找附近好店' }}
-        </button>
+
+        <NearbyShopsMap v-if="showNearbyMap" />
       </div>
-
-      <NearbyShopsMap v-if="showNearbyMap" />
-
-      <HomeCategoryStrip
-        :categories="categories"
-        :active-category-id="activeCategoryId"
-        @select="selectCategory"
-      />
 
       <section v-if="recommended.length" class="recommend" data-testid="home-recommend">
         <div class="section-head">
@@ -134,6 +130,12 @@ onMounted(() => {
         </div>
       </section>
 
+      <HomeCategoryStrip
+        :categories="categories"
+        :active-category-id="activeCategoryId"
+        @select="selectCategory"
+      />
+
       <section class="shop-feed">
         <div class="feed-head">
           <div class="section-head-left">
@@ -146,7 +148,7 @@ onMounted(() => {
               class="map-toggle-btn"
               :class="{ active: showNearbyMap }"
               data-testid="home-map-toggle"
-              @click="toggleNearbyMap(true)"
+              @click="toggleNearbyMap()"
             >{{ showNearbyMap ? '收起地图' : '地图找店' }}</button>
             <button v-if="hasActiveFilters" type="button" class="reset-btn" @click="resetAllFilters">重置筛选</button>
           </div>
@@ -311,6 +313,14 @@ onMounted(() => {
 .map-toggle-btn.active {
   background: #ff5a1f;
   color: #ffffff;
+}
+.campus-map-wrap {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  scroll-margin-top: calc(var(--brand-h, 4.2rem) + 3.4rem);
 }
 .campus-bar {
   flex: 0 0 auto;
