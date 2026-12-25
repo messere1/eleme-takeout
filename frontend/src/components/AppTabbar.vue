@@ -1,4 +1,5 @@
 <script setup>
+import { chatEnabled } from '@/domain/chat'
 // 底部导航：按角色用配置表渲染（策略/配置驱动），新增角色只需登记一份布局。
 import { computed } from 'vue'
 import AppTabIcon from '@/components/AppTabIcon.vue'
@@ -33,11 +34,14 @@ const RIDER_TABS = [
 const ROLE_LAYOUTS = {
   MERCHANT: { className: 'merchant', tabs: MERCHANT_TABS },
   ADMIN: { className: 'single', tabs: [{ to: '/admin', icon: 'admin', label: '系统管理' }] },
-  RIDER: { className: 'duo', tabs: RIDER_TABS },
+  RIDER: { className: '', tabs: RIDER_TABS },
   CUSTOMER: { className: '', tabs: CUSTOMER_TABS },
 }
 
-const layout = computed(() => ROLE_LAYOUTS[props.role] || ROLE_LAYOUTS.CUSTOMER)
+const layout = computed(() => {
+  const layout = ROLE_LAYOUTS[props.role] || ROLE_LAYOUTS.CUSTOMER
+  return { ...layout, tabs: layout.tabs.filter(tab => chatEnabled || !tab.usesUnread) }
+})
 const badgeText = computed(() => (props.unread > 99 ? '99+' : String(props.unread)))
 </script>
 
@@ -70,14 +74,12 @@ const badgeText = computed(() => (props.unread > 99 ? '99+' : String(props.unrea
   border-top: 1px solid rgba(15, 23, 42, 0.07);
   box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.05);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   z-index: 20;
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: 16px 16px 0 0;
 }
-.tabbar.merchant { grid-template-columns: repeat(6, 1fr); }
-.tabbar.single { grid-template-columns: 1fr; }
-.tabbar.duo { grid-template-columns: repeat(2, 1fr); }
 .tab {
   position: relative;
   display: flex;

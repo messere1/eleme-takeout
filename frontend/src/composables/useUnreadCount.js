@@ -1,3 +1,4 @@
+import { chatEnabled } from '@/domain/chat'
 // 未读消息数 composable：登录态变化/定时轮询时刷新，App 导航徽标使用。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { getUnreadCount } from '@/api/v2/chat'
@@ -17,7 +18,7 @@ export function useUnreadCount({ intervalMs = 15000 } = {}) {
   }
 
   async function refreshUnread() {
-    if (!logged.value) {
+    if (!chatEnabled || !logged.value) {
       unread.value = 0
       return
     }
@@ -37,7 +38,7 @@ export function useUnreadCount({ intervalMs = 15000 } = {}) {
   onMounted(() => {
     refreshSession()
     refreshUnread()
-    timer = setInterval(refreshUnread, intervalMs)
+    if (chatEnabled) timer = setInterval(refreshUnread, intervalMs)
     window.addEventListener('auth-change', onAuthChange)
   })
 

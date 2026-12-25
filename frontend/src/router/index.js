@@ -1,3 +1,4 @@
+import { chatEnabled } from '@/domain/chat'
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '@/views/Home.vue'
 import Login from '@/views/Login.vue'
@@ -45,8 +46,8 @@ const routes = [
   { path: '/orders', name: 'orders', component: Orders },
   { path: '/orders/:id', name: 'order-detail', component: OrderDetail },
   { path: '/orders/:id/review', name: 'order-review', component: OrderReview },
-  { path: '/messages', name: 'messages', component: Messages },
-  { path: '/messages/:id', name: 'chat', component: ChatRoom },
+  { path: '/messages', name: 'messages', ...(chatEnabled ? { component: Messages } : { redirect: '/orders' }) },
+  { path: '/messages/:id', name: 'chat', ...(chatEnabled ? { component: ChatRoom } : { redirect: '/orders' }) },
   { path: '/profile', name: 'profile', component: ProfileHome },
   { path: '/profile/edit', name: 'profile-edit', component: Profile },
   { path: '/coupons', name: 'coupons', component: Coupons },
@@ -54,8 +55,8 @@ const routes = [
   { path: '/merchant/products', name: 'merchant-products', component: MerchantProducts },
   { path: '/merchant/orders', name: 'merchant-orders', component: MerchantOrders },
   { path: '/merchant/reviews', name: 'merchant-reviews', component: MerchantReviews },
-  { path: '/merchant/messages', name: 'merchant-messages', component: Messages },
-  { path: '/merchant/messages/:id', name: 'merchant-chat', component: ChatRoom },
+  { path: '/merchant/messages', name: 'merchant-messages', ...(chatEnabled ? { component: Messages } : { redirect: '/merchant' }) },
+  { path: '/merchant/messages/:id', name: 'merchant-chat', ...(chatEnabled ? { component: ChatRoom } : { redirect: '/merchant' }) },
   { path: '/merchant/refunds', name: 'merchant-refunds', component: MerchantRefunds },
   { path: '/merchant/wallet', name: 'merchant-wallet', component: Wallet },
   { path: '/merchant/profile', name: 'merchant-profile', component: MerchantProfile },
@@ -73,8 +74,8 @@ const routes = [
   { path: '/admin/refunds', name: 'admin-refunds', component: AdminRefunds },
   { path: '/admin/monitor', name: 'admin-monitor', component: AdminMonitor },
   { path: '/rider', name: 'rider', component: Rider },
-  { path: '/rider/messages', name: 'rider-messages', component: Messages },
-  { path: '/rider/messages/:id', name: 'rider-chat', component: ChatRoom },
+  { path: '/rider/messages', name: 'rider-messages', ...(chatEnabled ? { component: Messages } : { redirect: '/rider' }) },
+  { path: '/rider/messages/:id', name: 'rider-chat', ...(chatEnabled ? { component: ChatRoom } : { redirect: '/rider' }) },
 ]
 
 const router = createRouter({

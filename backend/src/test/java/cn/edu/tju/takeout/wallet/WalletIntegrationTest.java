@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.*;
 import java.time.*;
 import java.util.Map;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
@@ -205,11 +207,31 @@ class WalletIntegrationTest {
         assertEquals(1,VirtualWallet.bonusLimit(3));
     }
 
+    @ParameterizedTest
+    @CsvSource({"999.99,0", "1000,10000", "1500,10000", "1999.99,10000", "2000,20000", "100000,1000000"})
+    void rechargeAwardsEachFullThreshold(String amount, long expectedCents) {
+        var result = (Map<?, ?>) recharge("multiple", amount);
+        recharge("multiple", amount);
+        assertEquals(WalletData.money(expectedCents), result.get("bonusAmount"));
+        assertEquals(expectedCents, store.lock(buyer).bonus());
+        assertEquals(expectedCents, db.queryForObject("SELECT SUM(reward) FROM wallet_lots", Long.class));
+        assertEquals(expectedCents, db.queryForObject(
+                "SELECT COALESCE(SUM(amount),0) FROM wallet_transactions WHERE kind='BONUS'", Long.class));
+    }
+
+    @Test
+    void customThresholdDoesNotCarryRemaindersAcrossRecharges() {
+        db.update("UPDATE wallet_rules SET threshold_cents=25000,bonus_cents=3000");
+        recharge("a","700");
+        recharge("b","50");
+        assertEquals(6000,store.lock(buyer).bonus());
+    }
+
     @Test
     void withdrawalUsesSpentLotAndReversesOnce() {
         recharge("a","1000");
         recharge("b","2000");
-        assertEquals(20000,store.lock(buyer).bonus());
+        assertEquals(30000,store.lock(buyer).bonus());
         db.update("UPDATE wallet_rules SET fee_bps=100");
         db.update("INSERT INTO wallet_payments(order_id,tx_id,merchant_id,paid,principal,bonus,credit) VALUES(1,'tx',1,10000,5500,4500,0)");
         var w = store.lock(buyer);
@@ -220,13 +242,13 @@ class WalletIntegrationTest {
         var result = (Map<?,?>)service.withdraw(customer,amount("1200"));
         assertEquals("1188.00",result.get("netAmount"));
         assertEquals("0.00",result.get("bonusDeducted"));
-        assertEquals(15500,store.lock(buyer).bonus());
+        assertEquals(25500,store.lock(buyer).bonus());
         assertEquals(120000,store.lock(buyer).frozen());
         service.reconcile((String)result.get("id"),false);
         service.reconcile((String)result.get("id"),false);
         assertEquals(0,store.lock(buyer).frozen());
         assertEquals(294500,store.lock(buyer).principal());
-        assertEquals(15500,store.lock(buyer).bonus());
+        assertEquals(25500,store.lock(buyer).bonus());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM wallet_transactions WHERE kind='WITHDRAWAL_REVERSAL'",Integer.class));
     }
 

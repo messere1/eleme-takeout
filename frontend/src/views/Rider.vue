@@ -1,4 +1,5 @@
 <script setup>
+import { chatEnabled } from '@/domain/chat'
 import { onMounted, ref } from 'vue'
 import { claimOrder, deliverOrder, listRiderAvailable, listRiderOrders } from '@/api/order'
 
@@ -65,7 +66,7 @@ onMounted(load)
       </div>
       <div class="head-actions">
         <button type="button" class="refresh-btn" :disabled="loading" @click="load">刷新列表</button>
-        <RouterLink to="/rider/messages" class="rider-msg-link" data-testid="rider-messages-link">
+        <RouterLink v-if="chatEnabled" to="/rider/messages" class="rider-msg-link" data-testid="rider-messages-link">
           联系顾客 / 消息
         </RouterLink>
       </div>

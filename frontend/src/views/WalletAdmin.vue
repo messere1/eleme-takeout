@@ -72,12 +72,12 @@ onMounted(() => { load(); loadAlerts() })
       <h3>充值与提现规则</h3>
       <form @submit.prevent="save('rule')">
         <label>充值门槛（元） <input required v-model="rule.minRechargeAmount"></label>
-        <label>赠金（元） <input required v-model="rule.bonusAmount"></label>
+        <label>每满一次赠金（元） <input required v-model="rule.bonusAmount"></label>
         <label>手续费（基点） <input required type="number" min="0" max="9999" v-model.number="rule.withdrawFeeBps"></label>
         <label>生效时间 <input type="datetime-local" required v-model="effective"></label>
         <button class="primary" :disabled="busy">发布规则</button>
       </form>
-      <p v-for="r in rules" :key="r.version">第 {{ r.version }} 版 · {{ new Date(r.effectiveFrom).toLocaleString() }} 起，满 {{ r.minRechargeAmount }} 赠 {{ r.bonusAmount }}，手续费 {{ r.withdrawFeeBps / 100 }}%</p>
+      <p v-for="r in rules" :key="r.version">第 {{ r.version }} 版 · {{ new Date(r.effectiveFrom).toLocaleString() }} 起，单笔每满 {{ r.minRechargeAmount }} 赠 {{ r.bonusAmount }}，手续费 {{ r.withdrawFeeBps / 100 }}%</p>
     </section>
     <section>
       <h3>账户 <button @click="selected = null; load()">刷新</button></h3>

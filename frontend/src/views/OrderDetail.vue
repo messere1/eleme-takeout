@@ -1,4 +1,5 @@
 <script setup>
+import { chatEnabled } from '@/domain/chat'
 import { writeWallet } from '@/api/wallet'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -135,15 +136,17 @@ async function submitRefund() {
       >已支付，等待商家接单</p>
       <p class="order-time">{{ formatDateTime(detail.createdAt) }}</p>
 
-      <div class="order-actions">
+      <div v-if="chatEnabled || detail.status === 'COMPLETED' || review" class="order-actions">
         <button
           class="act"
+          v-if="chatEnabled"
           :disabled="contacting === 'MERCHANT'"
           data-testid="order-contact-merchant"
           @click="contact('MERCHANT')"
         >{{ contacting === 'MERCHANT' ? '打开中…' : '联系商家' }}</button>
         <button
           class="act"
+          v-if="chatEnabled"
           :disabled="contacting === 'RIDER'"
           data-testid="order-contact-rider"
           @click="contact('RIDER')"

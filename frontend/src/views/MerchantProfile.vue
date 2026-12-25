@@ -1,4 +1,5 @@
 <script setup>
+import { chatEnabled } from '@/domain/chat'
 import { closeWithBonusConfirmation } from '@/api/closeWallet'
 import { onMounted, ref } from 'vue'
 import { getMyMerchant, updateMyMerchant, listBusinessCategories, deleteMyMerchant, getMyShopBusinessCategories, updateMyShopBusinessCategories } from '@/api/merchant'
@@ -44,7 +45,7 @@ async function remove(){if(!window.confirm('确认注销商家账号？请先完
     <nav class="manage-links">
       <RouterLink to="/merchant/wallet" class="manage-link">商家钱包</RouterLink>
       <RouterLink to="/merchant/reviews" class="manage-link" data-testid="merchant-link-reviews">评价管理</RouterLink>
-      <RouterLink to="/merchant/messages" class="manage-link" data-testid="merchant-link-messages">消息中心</RouterLink>
+      <RouterLink v-if="chatEnabled" to="/merchant/messages" class="manage-link" data-testid="merchant-link-messages">消息中心</RouterLink>
     </nav>
     <dl class="info-list">
       <div><dt>商家名称</dt><dd>{{ info.merchantName || '（未填写）' }}</dd></div>

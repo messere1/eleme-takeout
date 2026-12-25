@@ -122,7 +122,15 @@ public class WalletService {
         var w=store.lock(mine(actor));
         w.requireActive();
         var rule=rule();
-        long award=value>=number(rule,"threshold_cents")?number(rule,"bonus_cents"):0;
+        long multiples = value / number(rule, "threshold_cents");
+        long award;
+        try {
+            award = Math.multiplyExact(multiples, number(rule, "bonus_cents"));
+            Math.addExact(value, award);
+            Math.addExact(w.bonus(), award);
+        } catch (ArithmeticException overflow) {
+            throw invalid("充值赠金超出金额范围");
+        }
         String business=id();
         w.credit(value,award);
         store.save(w);
