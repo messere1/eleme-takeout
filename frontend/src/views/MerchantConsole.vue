@@ -186,7 +186,6 @@ onMounted(load)
         <RouterLink to="/merchant/products">商品管理</RouterLink>
         <RouterLink to="/merchant/orders">订单管理</RouterLink>
         <RouterLink to="/merchant/refunds" data-testid="console-nav-refunds">退款审批</RouterLink>
-        <RouterLink to="/merchant/reviews">顾客评价</RouterLink>
         <RouterLink to="/merchant/wallet">商家钱包</RouterLink>
         <RouterLink to="/merchant/profile">店铺资料</RouterLink>
       </nav>

@@ -64,7 +64,6 @@ defineProps({
 
         <div class="shop-coupon-strip">
           <span v-for="p in shopMeta.promos" :key="p" class="coupon-pill">{{ p }}</span>
-          <RouterLink to="/coupons" class="coupon-more">领券 ›</RouterLink>
         </div>
       </div>
     </header>
@@ -211,13 +210,6 @@ defineProps({
   border-radius: 6px;
   padding: 0.12rem 0.48rem;
 }
-.coupon-more {
-  margin-left: auto;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: #ff4500;
-  text-decoration: none;
-}
 @media (max-width: 640px) {
   .shop-cover { aspect-ratio: 16 / 6; max-height: 7.4rem; border-radius: 12px; }
   .shop-head { gap: 0.65rem; padding: 0.72rem 0.75rem; border-radius: 12px; }
@@ -234,6 +226,5 @@ defineProps({
   .shop-hours, .shop-addr-pill { font-size: 0.72rem; }
   .shop-coupon-strip { gap: 0.25rem; margin-top: 0.08rem; }
   .coupon-pill { font-size: 0.66rem; padding: 0.06rem 0.34rem; }
-  .coupon-more { font-size: 0.72rem; }
 }
 </style>

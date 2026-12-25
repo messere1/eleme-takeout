@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, payOrder } from '@/api/order'
 import { getMyPoints } from '@/api/v2/points'
-import { listCoupons, useCoupon } from '@/api/v2/coupons'
 import { secondsUntil, useNow } from '@/composables/useNow'
 import { formatDuration, formatMoney } from '@/utils/format'
 import { readWallet, writeWallet } from '@/api/wallet'
@@ -82,8 +81,6 @@ const orderId = Number(route.params.id)
 const order = ref(null)
 const message = ref('')
 const paying = ref(false)
-const coupons = ref([])
-const selectedCouponId = ref('')
 const { now } = useNow(1000)
 
 const hasDeadline = computed(() => Boolean(order.value?.paymentDeadline))
@@ -97,28 +94,12 @@ watch(expired, (isExpired) => {
   if (isExpired && order.value) order.value.status = 'CANCELLED'
 })
 
-const selectedCoupon = computed(() => coupons.value.find((c) => c.couponId === selectedCouponId.value) || null)
-const discount = computed(() => {
-  if (!selectedCoupon.value || !order.value) return 0
-  return Math.min(Number(order.value.totalAmount) || 0, Number(selectedCoupon.value.amount) || 0)
-})
-const payable = computed(() => Math.max(0, (Number(order.value?.totalAmount) || 0) - discount.value))
-
-async function loadCoupons() {
-  try {
-    const data = await listCoupons({ status: 'UNUSED', page: 1, size: 100 })
-    const total = Number(order.value?.totalAmount) || 0
-    coupons.value = (data?.items || []).filter((c) => total >= (Number(c.minSpend) || 0))
-  } catch {
-    coupons.value = []
-  }
-}
+const payable = computed(() => Math.max(0, Number(order.value?.totalAmount) || 0))
 
 onMounted(async () => {
   try {
     order.value = await getOrder(orderId)
     if (walletMode.value && !expired.value) await Promise.all([refreshQuote(), loadPoints()])
-    else if (!walletMode.value) await loadCoupons()
   } catch (error) {
     message.value = '无法加载订单：' + (error?.message || '请稍后重试')
   }
@@ -133,7 +114,6 @@ async function pay() {
       if (stale.value || funding.value?.shortfall > 0) return
       await writeWallet(`/orders/${orderId}/payments`, { quoteId: quote.value.quoteId, method: 'WALLET' })
     } else {
-      if (selectedCoupon.value) await useCoupon(selectedCoupon.value.couponId, orderId)
       await payOrder(orderId)
     }
     router.push(`/orders/${orderId}`)
@@ -240,33 +220,8 @@ async function pay() {
           该订单为旧版（LEGACY）结算，不支持积分抵现；钱包结算订单可在支付时使用积分抵扣现金。
         </p>
 
-        <div v-if="coupons.length" class="coupon-block" data-testid="pay-coupons">
-          <p class="coupon-title">选择红包</p>
-          <label
-            v-for="coupon in coupons"
-            :key="coupon.couponId"
-            class="coupon-row"
-            :data-testid="`pay-coupon-${coupon.couponId}`"
-          >
-            <input v-model="selectedCouponId" type="radio" name="coupon" :value="coupon.couponId" />
-            <span class="coupon-face num">¥{{ Number(coupon.amount).toFixed(0) }}</span>
-            <span class="coupon-desc">
-              {{ coupon.title }}
-              <em v-if="Number(coupon.minSpend) > 0">满 {{ Number(coupon.minSpend).toFixed(0) }} 可用</em>
-            </span>
-          </label>
-          <label class="coupon-row none">
-            <input v-model="selectedCouponId" type="radio" name="coupon" value="" />
-            <span class="coupon-desc">不使用红包</span>
-          </label>
-        </div>
-
         <div v-if="pointsDiscount > 0" class="discount-line" data-testid="pay-points-discount">
           <span>积分抵扣</span><span class="num">-¥{{ formatMoney(pointsDiscount) }}</span>
-        </div>
-
-        <div v-if="discount > 0" class="discount-line" data-testid="pay-discount">
-          <span>红包抵扣</span><span class="num">-¥{{ formatMoney(discount) }}</span>
         </div>
 
         <div class="amount payable">
@@ -637,43 +592,6 @@ async function pay() {
   margin: 0;
   font-size: 0.8rem;
   color: #b56600;
-}
-.coupon-block {
-  border-top: 1px dashed #f0e2d6;
-  border-bottom: 1px dashed #f0e2d6;
-  padding: 0.65rem 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.48rem;
-}
-.coupon-title {
-  margin: 0;
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.coupon-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  cursor: pointer;
-  font-size: 0.9rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 9px;
-}
-.coupon-row:hover {
-  background: #fff9f5;
-}
-.coupon-face {
-  color: #ff5000;
-  font-weight: 700;
-  min-width: 2.5rem;
-}
-.coupon-desc em {
-  font-style: normal;
-  color: #b26a3c;
-  font-size: 0.76rem;
-  margin-left: 0.35rem;
 }
 .discount-line {
   display: flex;

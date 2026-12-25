@@ -9,12 +9,6 @@ vi.mock('@/api/wallet', () => ({ readWallet: vi.fn(), writeWallet: vi.fn() }))
 vi.mock('@/api/v2/points', () => ({ getMyPoints: vi.fn(() => Promise.resolve({ availablePoints: 100000 })) }))
 import { readWallet, writeWallet } from '@/api/wallet'
 import { getMyPoints } from '@/api/v2/points'
-vi.mock('@/api/v2/coupons', () => ({
-  listCoupons: vi.fn(() => Promise.resolve({ items: [] })),
-  useCoupon: vi.fn(() => Promise.resolve({})),
-  pickUsable: (list) => list || [],
-  discountOf: () => 0,
-}))
 
 import { getOrder, payOrder } from '@/api/order'
 import { mountView } from '@/test/mountView'

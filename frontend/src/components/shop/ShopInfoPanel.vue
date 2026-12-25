@@ -32,7 +32,7 @@ defineProps({
     </div>
     <div class="info-row">
       <span>服务说明</span>
-      <strong>支持在线支付、红包抵扣与订单售后退款</strong>
+      <strong>支持在线支付、积分抵扣与订单售后退款</strong>
     </div>
   </div>
 </template>

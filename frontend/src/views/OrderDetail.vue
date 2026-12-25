@@ -5,7 +5,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { getOrder, requestRefund } from '@/api/order'
 import { getShop } from '@/api/shop'
 import { getOrderReview } from '@/api/v2/reviews'
-import { openConversation } from '@/api/v2/chat'
 import OrderTrackingMap from '@/components/map/OrderTrackingMap.vue'
 import RefundForm from '@/components/order/RefundForm.vue'
 import { canPayOrder } from '@/domain/order'
@@ -38,8 +37,6 @@ const refundEvidence = ref('')
 const refundMessage = ref('')
 const refundSubmitting = ref(false)
 const review = ref(null)
-const contactError = ref('')
-const contacting = ref('')
 
 const refundEvidenceUrls = computed(() => parseEvidenceUrls(refundEvidence.value))
 const refundBlockedReason = computed(() => validateRefundInput({
@@ -60,29 +57,6 @@ const showTrackingMap = computed(() => {
   const st = detail.value?.status
   return st === 'ACCEPTED' || st === 'DELIVERING' || st === 'DELIVERED' || st === 'COMPLETED'
 })
-
-async function contact(peerRole) {
-  if (!detail.value || contacting.value) return
-  contacting.value = peerRole
-  contactError.value = ''
-  try {
-    // 同一商家/骑手共用一个会话：这里只传「对端身份 + 当前订单」，
-    // 后端（mock）按 peer 去重，不会为每个订单新建对话。
-    const conv = await openConversation({
-      orderId: detail.value.id,
-      peerRole,
-      orderNo: detail.value.orderNo,
-      shopId: detail.value.shopId,
-      riderId: detail.value.riderId,
-      peerName: peerRole === 'RIDER' ? '骑手' : undefined,
-    })
-    router.push(`/messages/${conv.id}`)
-  } catch (error) {
-    contactError.value = errorMessage(error, '无法联系对方，请稍后重试')
-  } finally {
-    contacting.value = ''
-  }
-}
 
 onMounted(async () => {
   try {
@@ -199,18 +173,6 @@ async function submitRefund() {
           class="act map-act"
           data-testid="order-map-link"
         >查看配送地图</RouterLink>
-        <button
-          class="act"
-          :disabled="contacting === 'MERCHANT'"
-          data-testid="order-contact-merchant"
-          @click="contact('MERCHANT')"
-        >{{ contacting === 'MERCHANT' ? '打开中…' : '联系商家' }}</button>
-        <button
-          class="act"
-          :disabled="contacting === 'RIDER'"
-          data-testid="order-contact-rider"
-          @click="contact('RIDER')"
-        >{{ contacting === 'RIDER' ? '打开中…' : '联系骑手' }}</button>
         <RouterLink
           v-if="detail.status === 'COMPLETED' && !review"
           :to="`/orders/${detail.id}/review`"
@@ -224,7 +186,6 @@ async function submitRefund() {
           data-testid="order-review-view"
         >已评价 {{ review.score }} 星 · 查看</RouterLink>
       </div>
-      <p v-if="contactError" class="contact-error" data-testid="order-contact-error">{{ contactError }}</p>
 
       <div class="shop-banner">
         <img v-if="shopThumb" :src="shopThumb" class="shop-thumb" alt="商家图" />
@@ -437,11 +398,6 @@ async function submitRefund() {
 .act:disabled {
   opacity: 0.6;
   cursor: progress;
-}
-.contact-error {
-  margin: 0;
-  color: #c0392b;
-  font-size: 0.8rem;
 }
 .back-btn:hover {
   color: #ff6a00;

@@ -200,9 +200,6 @@ onBeforeUnmount(() => {
       </div>
       <div class="head-actions">
         <button type="button" class="refresh-btn" :disabled="loading" @click="load">刷新列表</button>
-        <RouterLink to="/rider/messages" class="rider-msg-link" data-testid="rider-messages-link">
-          联系顾客 / 消息
-        </RouterLink>
       </div>
     </header>
 
@@ -390,17 +387,6 @@ onBeforeUnmount(() => {
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
-}
-.rider-msg-link {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.42rem 0.95rem;
-  border-radius: 999px;
-  background: #fff3eb;
-  color: var(--brand-primary);
-  text-decoration: none;
-  font-size: 0.84rem;
-  font-weight: 600;
 }
 .stat-strip {
   display: grid;

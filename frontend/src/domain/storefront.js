@@ -14,8 +14,8 @@ export const SEARCH_HOT = [
 ]
 
 export const PROMO_TILES = [
-  { title: '红包卡券', sub: '满减叠加下单立减', badge: '领券', to: '/coupons', tone: 'orange', icon: 'coupon' },
-  { title: '积分商城', sub: '26款热销美食积分兑', badge: '好礼', to: '/points', tone: 'gold', icon: 'points' },
+  { title: '我的订单', sub: '实时追踪配送与售后进度', badge: '追踪', to: '/orders', tone: 'orange', icon: 'orders' },
+  { title: '积分商城', sub: '36款热销美食积分兑', badge: '好礼', to: '/points', tone: 'gold', icon: 'points' },
   { title: 'VIP 钱包', sub: '充赠免息授信快捷付', badge: '尊享', to: '/wallet', tone: 'blue', icon: 'wallet' },
   { title: '夜宵龙虾', sub: '十三香小龙虾炭烤直达', badge: '热销', query: '龙虾', tone: 'purple', icon: 'night' },
 ]

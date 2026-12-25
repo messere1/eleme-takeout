@@ -7,7 +7,6 @@ import { getProfile } from '@/api/user'
 import { listOrders } from '@/api/order'
 import { getMyWallet } from '@/api/v2/wallet'
 import { getMyPoints } from '@/api/v2/points'
-import { listCoupons } from '@/api/v2/coupons'
 import { summarizeOrderCounts } from '@/domain/order'
 import { maskPhone } from '@/utils/format'
 
@@ -17,7 +16,6 @@ const profile = ref(null)
 const orders = ref([])
 const wallet = ref(null)
 const points = ref(null)
-const coupons = ref([])
 const loading = ref(true)
 
 const nickname = computed(() => profile.value?.nickname || profile.value?.username || '未登录')
@@ -27,7 +25,6 @@ const maskedPhone = computed(() => maskPhone(profile.value?.phone))
 // 订单计数规则与订单列表页共用领域策略。
 const counts = computed(() => summarizeOrderCounts(orders.value))
 
-const couponCount = computed(() => coupons.value.filter((c) => c.status === 'UNUSED').length)
 const pointBalance = computed(() => points.value?.availablePoints ?? 0)
 const balance = computed(() => wallet.value?.availableAmount ?? '0.00')
 const withdrawable = computed(() => wallet.value?.withdrawableAmount ?? '0.00')
@@ -44,18 +41,16 @@ function goOrders(tab) {
 }
 
 onMounted(async () => {
-  const [me, orderPage, walletData, pointsData, couponPage] = await Promise.allSettled([
+  const [me, orderPage, walletData, pointsData] = await Promise.allSettled([
     getProfile(),
     listOrders({ page: 1, size: 100 }),
     getMyWallet(),
     getMyPoints(),
-    listCoupons({ status: 'UNUSED' }),
   ])
   if (me.status === 'fulfilled') profile.value = me.value
   if (orderPage.status === 'fulfilled') orders.value = orderPage.value?.items || []
   if (walletData.status === 'fulfilled') wallet.value = walletData.value
   if (pointsData.status === 'fulfilled') points.value = pointsData.value
-  if (couponPage.status === 'fulfilled') coupons.value = couponPage.value?.items || []
   loading.value = false
 })
 </script>
@@ -83,7 +78,7 @@ onMounted(async () => {
       <div>
         <span class="banner-tag">积分权益</span>
         <strong>积分可抵现，下单享优惠</strong>
-        <span>每 100 积分可抵扣 ¥1，还可兑换满减红包</span>
+        <span>每 100 积分可抵扣 ¥1，还可兑换热销美食</span>
       </div>
       <em>去看看 ›</em>
     </RouterLink>
@@ -92,9 +87,6 @@ onMounted(async () => {
       <button type="button" class="stat" data-testid="profile-stat-review" @click="goOrders('TO_REVIEW')">
         <b>{{ counts.toReview }}</b><span>待评价</span>
       </button>
-      <RouterLink to="/coupons" class="stat" data-testid="profile-stat-coupons">
-        <b>{{ couponCount }} 张</b><span>红包卡券</span>
-      </RouterLink>
       <RouterLink to="/points" class="stat" data-testid="profile-stat-points">
         <b>{{ pointBalance }}</b><span>积分</span>
       </RouterLink>
@@ -168,12 +160,6 @@ onMounted(async () => {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           </span>
           <span>积分商城</span>
-        </RouterLink>
-        <RouterLink to="/coupons" class="func" data-testid="profile-link-coupons">
-          <span class="func-ico ico-rose" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg>
-          </span>
-          <span>红包卡券</span>
         </RouterLink>
       </div>
     </section>
@@ -299,7 +285,7 @@ onMounted(async () => {
   box-shadow: var(--shadow-card);
   border: 1px solid var(--border-soft);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 0.6rem;
   background: #ffffff;
   border-radius: 16px;
@@ -434,7 +420,7 @@ onMounted(async () => {
 }
 .func-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.5rem;
 }
 .func {
@@ -488,9 +474,11 @@ onMounted(async () => {
   .me-banner strong { font-size: 0.94rem; }
   .me-card { padding: 0.88rem 0.9rem; border-radius: 14px; }
   .entry-label { font-size: 0.73rem; }
-  .wallet-grid,
-  .func-grid {
+  .wallet-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .func-grid {
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 </style>

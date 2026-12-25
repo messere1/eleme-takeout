@@ -12,7 +12,6 @@ const CUSTOMER_TABS = [
   { to: '/', icon: 'home', label: '首页' },
   { to: '/cart', icon: 'cart', label: '购物车' },
   { to: '/orders', icon: 'orders', label: '订单' },
-  { to: '/messages', icon: 'messages', label: '消息', testid: 'tab-messages', usesUnread: true },
   { to: '/profile', icon: 'profile', label: '我的' },
 ]
 
@@ -21,19 +20,17 @@ const MERCHANT_TABS = [
   { to: '/merchant/products', icon: 'products', label: '商品管理' },
   { to: '/merchant/orders', icon: 'orders', label: '订单管理' },
   { to: '/merchant/refunds', icon: 'refunds', label: '退款', testid: 'tab-merchant-refunds' },
-  { to: '/merchant/messages', icon: 'messages', label: '消息', testid: 'tab-merchant-messages', usesUnread: true },
   { to: '/merchant/profile', icon: 'profile', label: '我的' },
 ]
 
 const RIDER_TABS = [
   { to: '/rider', icon: 'rider', label: '配送台' },
-  { to: '/rider/messages', icon: 'messages', label: '消息', testid: 'tab-rider-messages', usesUnread: true },
 ]
 
 const ROLE_LAYOUTS = {
   MERCHANT: { className: 'merchant', tabs: MERCHANT_TABS },
   ADMIN: { className: 'single', tabs: [{ to: '/admin', icon: 'admin', label: '系统管理' }] },
-  RIDER: { className: 'duo', tabs: RIDER_TABS },
+  RIDER: { className: 'single', tabs: RIDER_TABS },
   CUSTOMER: { className: '', tabs: CUSTOMER_TABS },
 }
 
@@ -70,14 +67,13 @@ const badgeText = computed(() => (props.unread > 99 ? '99+' : String(props.unrea
   border-top: 1px solid rgba(15, 23, 42, 0.07);
   box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.05);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   z-index: 20;
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: 16px 16px 0 0;
 }
-.tabbar.merchant { grid-template-columns: repeat(6, 1fr); }
+.tabbar.merchant { grid-template-columns: repeat(5, 1fr); }
 .tabbar.single { grid-template-columns: 1fr; }
-.tabbar.duo { grid-template-columns: repeat(2, 1fr); }
 .tab {
   position: relative;
   display: flex;

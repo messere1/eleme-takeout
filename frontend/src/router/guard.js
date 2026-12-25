@@ -10,7 +10,6 @@ const CUSTOMER_ONLY_PATHS = new Set([
   '/wallet',
   '/points',
   '/refunds',
-  '/coupons',
 ])
 
 // 角色 -> 工作区前缀（新增角色只需登记一条规则）。
@@ -23,8 +22,6 @@ const ROLE_WORKSPACES = [
 function isCustomerArea(path) {
   return CUSTOMER_ONLY_PATHS.has(path)
     || path.startsWith('/orders/')
-    || path === '/messages'
-    || path.startsWith('/messages/')
 }
 
 /**
